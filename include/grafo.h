@@ -10,6 +10,7 @@
 
 typedef struct Adjacente {
     size_t destino;
+    int peso;
     struct Adjacente *proximo;
 } Adjacente;
 
@@ -26,6 +27,7 @@ typedef struct {
     size_t quantidade_arestas;
     int direcionado;
     int *matriz;
+    int *matriz_pesos;
 } Grafo;
 
 /* Ciclo de vida */
@@ -35,12 +37,19 @@ void grafo_liberar(Grafo *g);
 /* Modelagem */
 int grafo_adicionar_vertice(Grafo *g, const char *rotulo);
 int grafo_adicionar_aresta(Grafo *g, const char *origem, const char *destino);
+int grafo_adicionar_aresta_com_peso(
+    Grafo *g,
+    const char *origem,
+    const char *destino,
+    int peso
+);
 int grafo_definir_duracao(Grafo *g, const char *tarefa, int dias);
 int grafo_indice_vertice(const Grafo *g, const char *rotulo);
 
 /* Representacoes */
 void grafo_imprimir_lista(const Grafo *g);
 void grafo_imprimir_matriz(const Grafo *g);
+void grafo_imprimir_matriz_pesos(const Grafo *g);
 
 /* Buscas */
 int grafo_bfs(const Grafo *g, const char *inicio, size_t **ordem, size_t *tamanho);

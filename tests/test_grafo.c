@@ -504,6 +504,118 @@ static void testar_coloracao_com_laco(void) {
     printf("Teste de coloracao com laco aprovado.\n");
 }
 
+
+static void testar_arestas_ponderadas(void) {
+    Grafo g;
+    assert(grafo_inicializar(&g, 1));
+
+    /* 1. Aresta direcionada com peso 7. */
+    assert(grafo_adicionar_aresta_com_peso(&g, "A", "B", 7));
+
+    int a = grafo_indice_vertice(&g, "A");
+    int b = grafo_indice_vertice(&g, "B");
+    size_t n = g.quantidade_vertices;
+
+    assert(g.matriz[a * n + b] == 1);
+    assert(g.matriz_pesos[a * n + b] == 7);
+    assert(g.matriz[b * n + a] == 0);
+
+    Adjacente *adj = g.vertices[a].lista;
+    assert(adj != NULL);
+    assert(adj->destino == (size_t)b);
+    assert(adj->peso == 7);
+
+    /* 2. Atualização do peso sem duplicar a aresta. */
+    assert(grafo_adicionar_aresta_com_peso(&g, "A", "B", -3));
+
+    assert(g.quantidade_arestas == 1);
+    assert(g.matriz_pesos[a * n + b] == -3);
+    assert(g.vertices[a].lista->peso == -3);
+
+    /* 3. Peso zero e compatibilidade com a função antiga. */
+    assert(grafo_adicionar_aresta_com_peso(&g, "B", "C", 0));
+
+    int c = grafo_indice_vertice(&g, "C");
+    n = g.quantidade_vertices;
+
+    assert(g.matriz_pesos[b * n + c] == 0);
+
+    assert(grafo_adicionar_aresta(&g, "C", "D"));
+
+    int d = grafo_indice_vertice(&g, "D");
+    n = g.quantidade_vertices;
+
+    assert(g.matriz_pesos[c * n + d] == 1);
+
+    grafo_liberar(&g);
+
+    /* 4. Aresta não direcionada com peso nos dois sentidos. */
+    assert(grafo_inicializar(&g, 0));
+    assert(grafo_adicionar_aresta_com_peso(&g, "X", "Y", 15));
+
+    int x = grafo_indice_vertice(&g, "X");
+    int y = grafo_indice_vertice(&g, "Y");
+    n = g.quantidade_vertices;
+
+    assert(g.matriz_pesos[x * n + y] == 15);
+    assert(g.matriz_pesos[y * n + x] == 15);
+    assert(g.quantidade_arestas == 1);
+    /* 5. Atualização do peso nos dois sentidos. */
+    assert(grafo_adicionar_aresta_com_peso(&g, "X", "Y", 25));
+
+    assert(g.quantidade_arestas == 1);
+    assert(g.matriz_pesos[x * n + y] == 25);
+    assert(g.matriz_pesos[y * n + x] == 25);
+    Adjacente *adj_x = g.vertices[x].lista;
+    Adjacente *adj_y = g.vertices[y].lista;
+
+    assert(adj_x != NULL);
+    assert(adj_x->destino == (size_t)y);
+    assert(adj_x->peso == 25);
+
+    assert(adj_y != NULL);
+    assert(adj_y->destino == (size_t)x);
+    assert(adj_y->peso == 25);
+
+    grafo_liberar(&g);
+
+    printf("Teste de arestas ponderadas aprovado.\n");
+}
+
+
+static void testar_redimensionamento_pesos(void) {
+    Grafo g;
+    assert(grafo_inicializar(&g, 1));
+
+    assert(grafo_adicionar_aresta_com_peso(&g, "A", "B", 42));
+
+    /* Adiciona vértices suficientes para forçar vários redimensionamentos. */
+    char rotulo[ROTULO_MAX + 1];
+
+    for (int i = 0; i < 20; i++) {
+        snprintf(rotulo, sizeof(rotulo), "V%d", i);
+        assert(grafo_adicionar_vertice(&g, rotulo));
+    }
+
+    int a = grafo_indice_vertice(&g, "A");
+    int b = grafo_indice_vertice(&g, "B");
+    size_t n = g.quantidade_vertices;
+
+    /* Confere se a matriz preservou o peso. */
+    assert(g.matriz[a * n + b] == 1);
+    assert(g.matriz_pesos[a * n + b] == 42);
+
+    /* Confere se a lista de adjacência preservou o peso. */
+    Adjacente *adj = g.vertices[a].lista;
+    assert(adj != NULL);
+    assert(adj->destino == (size_t)b);
+    assert(adj->peso == 42);
+
+    grafo_liberar(&g);
+
+    printf("Teste de redimensionamento com pesos aprovado.\n");
+}
+
 int main(void) {
     testar_dag();
     testar_ciclo();
@@ -520,6 +632,8 @@ int main(void) {
     testar_coloracao_triangulo();
     testar_coloracao_grafo_vazio();
     testar_coloracao_com_laco();
+    testar_arestas_ponderadas();
+    testar_redimensionamento_pesos();
     printf("Todos os testes passaram.\n");
     return 0;
 }

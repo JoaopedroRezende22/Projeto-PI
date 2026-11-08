@@ -4,55 +4,110 @@
 #include <stdlib.h>
 #include <string.h>
 #include <limits.h>
+#include <stdint.h>
 
 static int garantir_capacidade_vertices(Grafo *g) {
-    if (g->quantidade_vertices < g->capacidade_vertices) return 1;
+    if (!g) return 0;
 
-    size_t nova_capacidade = (g->capacidade_vertices == 0) ? 16 : g->capacidade_vertices * 2;
-    Vertice *novo = (Vertice *)realloc(g->vertices, nova_capacidade * sizeof(Vertice));
+    if (g->quantidade_vertices < g->capacidade_vertices)
+        return 1;
+
+    size_t nova_capacidade;
+
+    if (g->capacidade_vertices == 0) {
+        nova_capacidade = 16;
+    } else {
+        /* Evita estouro ao dobrar a capacidade. */
+        if (g->capacidade_vertices > SIZE_MAX / 2)
+            return 0;
+
+        nova_capacidade = g->capacidade_vertices * 2;
+    }
+
+    /* Evita estouro no cálculo dos bytes. */
+    if (nova_capacidade > SIZE_MAX / sizeof(Vertice))
+        return 0;
+
+    Vertice *novo = (Vertice *)realloc(
+        g->vertices,
+        nova_capacidade * sizeof(Vertice)
+    );
+
     if (!novo) return 0;
 
     g->vertices = novo;
     g->capacidade_vertices = nova_capacidade;
+
     return 1;
 }
 
+
 static int redimensionar_matriz(Grafo *g, size_t novo_n) {
-    int *nova = (int *)calloc(novo_n * novo_n, sizeof(int));
-    if (!nova) return 0;
+    if (!g || novo_n == 0) return 0;
+
+    /* Evita estouro no cálculo da quantidade de elementos. */
+    if (novo_n > SIZE_MAX / novo_n) return 0;
+
+    size_t total = novo_n * novo_n;
+
+    /* Evita estouro no cálculo dos bytes. */
+    if (total > SIZE_MAX / sizeof(int)) return 0;
+
+    int *nova = (int *)calloc(total, sizeof(int));
+    int *nova_pesos = (int *)calloc(total, sizeof(int));
+
+    if (!nova || !nova_pesos) {
+        free(nova);
+        free(nova_pesos);
+        return 0;
+    }
 
     for (size_t i = 0; i < g->quantidade_vertices; ++i) {
         for (size_t j = 0; j < g->quantidade_vertices; ++j) {
-            nova[i * novo_n + j] = g->matriz[i * g->quantidade_vertices + j];
+            size_t antigo_indice =
+                i * g->quantidade_vertices + j;
+            size_t novo_indice = i * novo_n + j;
+
+            nova[novo_indice] = g->matriz[antigo_indice];
+            nova_pesos[novo_indice] =
+                g->matriz_pesos[antigo_indice];
         }
     }
 
     free(g->matriz);
+    free(g->matriz_pesos);
+
     g->matriz = nova;
+    g->matriz_pesos = nova_pesos;
+
     return 1;
 }
 
-static Adjacente *criar_adjacente(size_t destino) {
+static Adjacente *criar_adjacente(size_t destino, int peso) {
     Adjacente *novo = (Adjacente *)malloc(sizeof(Adjacente));
     if (!novo) return NULL;
+
     novo->destino = destino;
+    novo->peso = peso;
     novo->proximo = NULL;
+
     return novo;
 }
 
-static int lista_contem(const Vertice *v, size_t destino) {
+static int adicionar_na_lista(Vertice *v, size_t destino, int peso) {
     for (Adjacente *a = v->lista; a; a = a->proximo) {
-        if (a->destino == destino) return 1;
+        if (a->destino == destino) {
+            a->peso = peso;
+            return 1;
+        }
     }
-    return 0;
-}
 
-static int adicionar_na_lista(Vertice *v, size_t destino) {
-    if (lista_contem(v, destino)) return 1;
-    Adjacente *novo = criar_adjacente(destino);
+    Adjacente *novo = criar_adjacente(destino, peso);
     if (!novo) return 0;
+
     novo->proximo = v->lista;
     v->lista = novo;
+
     return 1;
 }
 
@@ -64,6 +119,7 @@ int grafo_inicializar(Grafo *g, int direcionado) {
     g->quantidade_arestas = 0;
     g->direcionado = direcionado ? 1 : 0;
     g->matriz = NULL;
+    g->matriz_pesos = NULL;
     return 1;
 }
 
@@ -79,6 +135,7 @@ void grafo_liberar(Grafo *g) {
     }
     free(g->vertices);
     free(g->matriz);
+    free(g->matriz_pesos);
     grafo_inicializar(g, 0);
 }
 
@@ -97,13 +154,22 @@ int grafo_adicionar_vertice(Grafo *g, const char *rotulo) {
     if (!garantir_capacidade_vertices(g)) return 0;
 
     size_t antigo_n = g->quantidade_vertices;
-    if (antigo_n == 0) {
-        g->matriz = (int *)calloc(1, sizeof(int));
-        if (!g->matriz) return 0;
-    } else {
-        if (!redimensionar_matriz(g, antigo_n + 1)) return 0;
+
+if (antigo_n == 0) {
+    int *nova = (int *)calloc(1, sizeof(int));
+    int *nova_pesos = (int *)calloc(1, sizeof(int));
+
+    if (!nova || !nova_pesos) {
+        free(nova);
+        free(nova_pesos);
+        return 0;
     }
 
+    g->matriz = nova;
+    g->matriz_pesos = nova_pesos;
+} else {
+    if (!redimensionar_matriz(g, antigo_n + 1)) return 0;
+}
     Vertice *v = &g->vertices[antigo_n];
     strncpy(v->rotulo, rotulo, ROTULO_MAX);
     v->rotulo[ROTULO_MAX] = '\0';
@@ -113,27 +179,85 @@ int grafo_adicionar_vertice(Grafo *g, const char *rotulo) {
     return 1;
 }
 
-int grafo_adicionar_aresta(Grafo *g, const char *origem, const char *destino) {
+static void remover_da_lista(Vertice *v, size_t destino) {
+    Adjacente **atual = &v->lista;
+
+    while (*atual) {
+        if ((*atual)->destino == destino) {
+            Adjacente *remover = *atual;
+            *atual = remover->proximo;
+            free(remover);
+            return;
+        }
+
+        atual = &(*atual)->proximo;
+    }
+}
+
+int grafo_adicionar_aresta_com_peso(
+    Grafo *g,
+    const char *origem,
+    const char *destino,
+    int peso
+) {
     if (!g || !origem || !destino) return 0;
+
     if (!grafo_adicionar_vertice(g, origem)) return 0;
     if (!grafo_adicionar_vertice(g, destino)) return 0;
 
     int u = grafo_indice_vertice(g, origem);
     int v = grafo_indice_vertice(g, destino);
+
     if (u < 0 || v < 0) return 0;
 
-    if (g->matriz[(size_t)u * g->quantidade_vertices + (size_t)v]) return 1;
+    size_t n = g->quantidade_vertices;
+    size_t uv = (size_t)u * n + (size_t)v;
+    size_t vu = (size_t)v * n + (size_t)u;
 
-    if (!adicionar_na_lista(&g->vertices[u], (size_t)v)) return 0;
-    g->matriz[(size_t)u * g->quantidade_vertices + (size_t)v] = 1;
+    /* Se a aresta já existe, atualiza seu peso. */
+    if (g->matriz[uv]) {
+        if (!adicionar_na_lista(&g->vertices[u], (size_t)v, peso))
+            return 0;
 
-    if (!g->direcionado && u != v) {
-        if (!adicionar_na_lista(&g->vertices[v], (size_t)u)) return 0;
-        g->matriz[(size_t)v * g->quantidade_vertices + (size_t)u] = 1;
+        if (!g->direcionado && u != v) {
+            if (!adicionar_na_lista(&g->vertices[v], (size_t)u, peso))
+                return 0;
+            g->matriz_pesos[vu] = peso;
+        }
+
+        g->matriz_pesos[uv] = peso;
+        return 1;
     }
 
+    /* Cria a aresta na lista de adjacência. */
+    if (!adicionar_na_lista(&g->vertices[u], (size_t)v, peso))
+        return 0;
+
+    if (!g->direcionado && u != v) {
+        if (!adicionar_na_lista(&g->vertices[v], (size_t)u, peso)) {
+            remover_da_lista(&g->vertices[u], (size_t)v);
+            return 0;
+        }
+
+        g->matriz[vu] = 1;
+        g->matriz_pesos[vu] = peso;
+    }
+
+    g->matriz[uv] = 1;
+    g->matriz_pesos[uv] = peso;
+
     g->quantidade_arestas++;
+
     return 1;
+}
+
+/* Mantém compatibilidade com as chamadas antigas. */
+int grafo_adicionar_aresta(
+    Grafo *g,
+    const char *origem,
+    const char *destino
+) {
+    return grafo_adicionar_aresta_com_peso(g, origem, destino, 1);
 }
 
 int grafo_definir_duracao(Grafo *g, const char *tarefa, int dias) {
@@ -172,6 +296,36 @@ void grafo_imprimir_matriz(const Grafo *g) {
         for (size_t j = 0; j < g->quantidade_vertices; ++j) {
             printf("%-4d", g->matriz[i * g->quantidade_vertices + j]);
         }
+        printf("\n");
+    }
+}
+
+void grafo_imprimir_matriz_pesos(const Grafo *g) {
+    if (!g) return;
+
+    size_t n = g->quantidade_vertices;
+
+    printf("\nMatriz de pesos:\n    ");
+
+    for (size_t i = 0; i < n; ++i) {
+        printf("%-6s", g->vertices[i].rotulo);
+    }
+
+    printf("\n");
+
+    for (size_t i = 0; i < n; ++i) {
+        printf("%-4s", g->vertices[i].rotulo);
+
+        for (size_t j = 0; j < n; ++j) {
+            size_t indice = i * n + j;
+
+            if (g->matriz[indice]) {
+                printf("%-6d", g->matriz_pesos[indice]);
+            } else {
+                printf("%-6s", "-");
+            }
+        }
+
         printf("\n");
     }
 }

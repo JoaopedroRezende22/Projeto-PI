@@ -60,6 +60,7 @@ int main(void) {
 
     grafo_imprimir_lista(&projeto);
     grafo_imprimir_matriz(&projeto);
+    grafo_imprimir_matriz_pesos(&projeto);
 
     size_t *ordem = NULL, tamanho = 0;
     clock_t inicio = clock();
@@ -238,7 +239,12 @@ int main(void) {
     }
     for (size_t u = 0; u < projeto.quantidade_vertices; ++u) {
         for (Adjacente *a = projeto.vertices[u].lista; a; a = a->proximo) {
-            grafo_adicionar_aresta(&estrutura, projeto.vertices[u].rotulo, projeto.vertices[a->destino].rotulo);
+            grafo_adicionar_aresta_com_peso(
+                &estrutura,
+                projeto.vertices[u].rotulo,
+                projeto.vertices[a->destino].rotulo,
+                a->peso
+            );
         }
     }
 
