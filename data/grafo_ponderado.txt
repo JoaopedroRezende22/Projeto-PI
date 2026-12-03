@@ -1,0 +1,18 @@
+# Dataset de exemplo para o algoritmo de Dijkstra
+# DIRECIONADO 1 = direcionado
+# DIRECIONADO 0 = nao direcionado
+# VERTICE <rotulo>
+# ARESTA <origem> <destino> <peso>
+
+DIRECIONADO 1
+
+VERTICE A
+VERTICE B
+VERTICE C
+VERTICE D
+
+ARESTA A B 10
+ARESTA A C 3
+ARESTA C B 2
+ARESTA B D 4
+ARESTA C D 8

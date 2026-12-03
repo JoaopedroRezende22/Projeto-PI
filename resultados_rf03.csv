@@ -1,0 +1,25 @@
+vertices;arestas;representacao;algoritmo;tempo_medio_us;memoria_bytes;memoria_mib
+100;275;Lista de adjacencia;BFS;1.192;23496;0.022
+100;275;Lista de adjacencia;DFS;0.898;23496;0.022
+100;275;Lista de adjacencia;Dijkstra;2.156;23496;0.022
+100;275;Matriz de adjacencia;BFS;6.485;90296;0.086
+100;275;Matriz de adjacencia;DFS;6.384;90296;0.086
+100;275;Matriz de adjacencia;Dijkstra;13.411;90296;0.086
+500;4337;Lista de adjacencia;BFS;21.095;249192;0.238
+500;4337;Lista de adjacencia;DFS;28.883;249192;0.238
+500;4337;Lista de adjacencia;Dijkstra;45.111;249192;0.238
+500;4337;Matriz de adjacencia;BFS;173.066;2041016;1.946
+500;4337;Matriz de adjacencia;DFS;169.614;2041016;1.946
+500;4337;Matriz de adjacencia;Dijkstra;368.657;2041016;1.946
+1000;9890;Lista de adjacencia;BFS;63.117;556696;0.531
+1000;9890;Lista de adjacencia;DFS;77.013;556696;0.531
+1000;9890;Lista de adjacencia;Dijkstra;141.254;556696;0.531
+1000;9890;Matriz de adjacencia;BFS;470.435;8081976;7.708
+1000;9890;Matriz de adjacencia;DFS;490.363;8081976;7.708
+1000;9890;Matriz de adjacencia;Dijkstra;1379.353;8081976;7.708
+4039;88234;Lista de adjacencia;BFS;1654.482;4562968;4.352
+4039;88234;Lista de adjacencia;DFS;2287.473;4562968;4.352
+4039;88234;Lista de adjacencia;Dijkstra;9823.258;4562968;4.352
+4039;88234;Matriz de adjacencia;BFS;9972.221;130835904;124.775
+4039;88234;Matriz de adjacencia;DFS;11506.156;130835904;124.775
+4039;88234;Matriz de adjacencia;Dijkstra;83871.338;130835904;124.775

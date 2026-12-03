@@ -3,8 +3,149 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <errno.h>
 #include <limits.h>
 #include <stdint.h>
+
+
+typedef struct {
+    size_t vertice;
+    long long distancia;
+} ElementoHeap;
+
+typedef struct {
+    ElementoHeap *elementos;
+    size_t tamanho;
+    size_t capacidade;
+} MinHeap;
+
+static void min_heap_inicializar(MinHeap *heap) {
+    if (!heap) return;
+
+    heap->elementos = NULL;
+    heap->tamanho = 0;
+    heap->capacidade = 0;
+}
+
+static void min_heap_liberar(MinHeap *heap) {
+    if (!heap) return;
+
+    free(heap->elementos);
+
+    heap->elementos = NULL;
+    heap->tamanho = 0;
+    heap->capacidade = 0;
+}
+
+static int min_heap_garantir_capacidade(MinHeap *heap) {
+    if (!heap) return 0;
+
+    if (heap->tamanho < heap->capacidade)
+        return 1;
+
+    size_t nova_capacidade;
+
+    if (heap->capacidade == 0) {
+        nova_capacidade = 16;
+    } else {
+        if (heap->capacidade > SIZE_MAX / 2)
+            return 0;
+
+        nova_capacidade = heap->capacidade * 2;
+    }
+
+    if (nova_capacidade > SIZE_MAX / sizeof(ElementoHeap))
+        return 0;
+
+    ElementoHeap *novo = (ElementoHeap *)realloc(
+        heap->elementos,
+        nova_capacidade * sizeof(ElementoHeap)
+    );
+
+    if (!novo) return 0;
+
+    heap->elementos = novo;
+    heap->capacidade = nova_capacidade;
+
+    return 1;
+}
+
+static int min_heap_inserir(
+    MinHeap *heap,
+    size_t vertice,
+    long long distancia
+) {
+    if (!heap) return 0;
+
+    if (!min_heap_garantir_capacidade(heap))
+        return 0;
+
+    size_t i = heap->tamanho++;
+
+    /* Sobe o elemento enquanto seu pai tiver distância maior. */
+    while (i > 0) {
+        size_t pai = (i - 1) / 2;
+
+        if (heap->elementos[pai].distancia <= distancia)
+            break;
+
+        heap->elementos[i] = heap->elementos[pai];
+        i = pai;
+    }
+
+    heap->elementos[i].vertice = vertice;
+    heap->elementos[i].distancia = distancia;
+
+    return 1;
+}
+
+static int min_heap_remover(
+    MinHeap *heap,
+    ElementoHeap *resultado
+) {
+    if (!heap || !resultado || heap->tamanho == 0)
+        return 0;
+
+    *resultado = heap->elementos[0];
+
+    ElementoHeap ultimo = heap->elementos[--heap->tamanho];
+
+    if (heap->tamanho == 0)
+        return 1;
+
+    heap->elementos[0] = ultimo;
+
+    size_t i = 0;
+
+    /* Desce o último elemento para restaurar o min-heap. */
+    while (1) {
+        size_t esquerda = 2 * i + 1;
+        size_t direita = 2 * i + 2;
+        size_t menor = i;
+
+        if (esquerda < heap->tamanho &&
+            heap->elementos[esquerda].distancia <
+            heap->elementos[menor].distancia) {
+            menor = esquerda;
+        }
+
+        if (direita < heap->tamanho &&
+            heap->elementos[direita].distancia <
+            heap->elementos[menor].distancia) {
+            menor = direita;
+        }
+
+        if (menor == i)
+            break;
+
+        heap->elementos[i] = heap->elementos[menor];
+        i = menor;
+    }
+
+    heap->elementos[i] = ultimo;
+
+    return 1;
+}
 
 static int garantir_capacidade_vertices(Grafo *g) {
     if (!g) return 0;
@@ -111,32 +252,37 @@ static int adicionar_na_lista(Vertice *v, size_t destino, int peso) {
     return 1;
 }
 
-int grafo_inicializar(Grafo *g, int direcionado) {
+int grafo_inicializar_com_representacao(
+    Grafo *g,
+    int direcionado,
+    GrafoRepresentacao representacao
+) {
     if (!g) return 0;
+
+    if (representacao != GRAFO_LISTA &&
+        representacao != GRAFO_MATRIZ &&
+        representacao != GRAFO_AMBAS) {
+        return 0;
+    }
+
     g->vertices = NULL;
     g->quantidade_vertices = 0;
     g->capacidade_vertices = 0;
     g->quantidade_arestas = 0;
     g->direcionado = direcionado ? 1 : 0;
+    g->representacao = representacao;
     g->matriz = NULL;
     g->matriz_pesos = NULL;
+
     return 1;
 }
 
-void grafo_liberar(Grafo *g) {
-    if (!g) return;
-    for (size_t i = 0; i < g->quantidade_vertices; ++i) {
-        Adjacente *a = g->vertices[i].lista;
-        while (a) {
-            Adjacente *prox = a->proximo;
-            free(a);
-            a = prox;
-        }
-    }
-    free(g->vertices);
-    free(g->matriz);
-    free(g->matriz_pesos);
-    grafo_inicializar(g, 0);
+int grafo_inicializar(Grafo *g, int direcionado) {
+    return grafo_inicializar_com_representacao(
+        g,
+        direcionado,
+        GRAFO_AMBAS
+    );
 }
 
 int grafo_indice_vertice(const Grafo *g, const char *rotulo) {
@@ -155,21 +301,24 @@ int grafo_adicionar_vertice(Grafo *g, const char *rotulo) {
 
     size_t antigo_n = g->quantidade_vertices;
 
-if (antigo_n == 0) {
-    int *nova = (int *)calloc(1, sizeof(int));
-    int *nova_pesos = (int *)calloc(1, sizeof(int));
+    if (g->representacao != GRAFO_LISTA) {
+        if (antigo_n == 0) {
+            int *nova = (int *)calloc(1, sizeof(int));
+            int *nova_pesos = (int *)calloc(1, sizeof(int));
 
-    if (!nova || !nova_pesos) {
-        free(nova);
-        free(nova_pesos);
-        return 0;
+            if (!nova || !nova_pesos) {
+                free(nova);
+                free(nova_pesos);
+                return 0;
+            }
+
+            g->matriz = nova;
+            g->matriz_pesos = nova_pesos;
+        } else {
+            if (!redimensionar_matriz(g, antigo_n + 1)) return 0;
+        }
     }
 
-    g->matriz = nova;
-    g->matriz_pesos = nova_pesos;
-} else {
-    if (!redimensionar_matriz(g, antigo_n + 1)) return 0;
-}
     Vertice *v = &g->vertices[antigo_n];
     strncpy(v->rotulo, rotulo, ROTULO_MAX);
     v->rotulo[ROTULO_MAX] = '\0';
@@ -214,37 +363,69 @@ int grafo_adicionar_aresta_com_peso(
     size_t uv = (size_t)u * n + (size_t)v;
     size_t vu = (size_t)v * n + (size_t)u;
 
-    /* Se a aresta já existe, atualiza seu peso. */
-    if (g->matriz[uv]) {
+    int usa_lista = g->representacao != GRAFO_MATRIZ;
+    int usa_matriz = g->representacao != GRAFO_LISTA;
+
+    int existe = 0;
+
+    if (usa_matriz) {
+        existe = g->matriz[uv];
+    } else {
+        for (Adjacente *a = g->vertices[u].lista;
+             a;
+             a = a->proximo) {
+            if (a->destino == (size_t)v) {
+                existe = 1;
+                break;
+            }
+        }
+    }
+
+    if (existe) {
+        if (usa_lista) {
+            if (!adicionar_na_lista(&g->vertices[u], (size_t)v, peso))
+                return 0;
+
+            if (!g->direcionado && u != v) {
+                if (!adicionar_na_lista(
+                        &g->vertices[v], (size_t)u, peso)) {
+                    return 0;
+                }
+            }
+        }
+
+        if (usa_matriz) {
+            g->matriz_pesos[uv] = peso;
+
+            if (!g->direcionado && u != v) {
+                g->matriz_pesos[vu] = peso;
+            }
+        }
+
+        return 1;
+    }
+
+    if (usa_lista) {
         if (!adicionar_na_lista(&g->vertices[u], (size_t)v, peso))
             return 0;
 
         if (!g->direcionado && u != v) {
-            if (!adicionar_na_lista(&g->vertices[v], (size_t)u, peso))
+            if (!adicionar_na_lista(&g->vertices[v], (size_t)u, peso)) {
+                remover_da_lista(&g->vertices[u], (size_t)v);
                 return 0;
+            }
+        }
+    }
+
+    if (usa_matriz) {
+        g->matriz[uv] = 1;
+        g->matriz_pesos[uv] = peso;
+
+        if (!g->direcionado && u != v) {
+            g->matriz[vu] = 1;
             g->matriz_pesos[vu] = peso;
         }
-
-        g->matriz_pesos[uv] = peso;
-        return 1;
     }
-
-    /* Cria a aresta na lista de adjacência. */
-    if (!adicionar_na_lista(&g->vertices[u], (size_t)v, peso))
-        return 0;
-
-    if (!g->direcionado && u != v) {
-        if (!adicionar_na_lista(&g->vertices[v], (size_t)u, peso)) {
-            remover_da_lista(&g->vertices[u], (size_t)v);
-            return 0;
-        }
-
-        g->matriz[vu] = 1;
-        g->matriz_pesos[vu] = peso;
-    }
-
-    g->matriz[uv] = 1;
-    g->matriz_pesos[uv] = peso;
 
     g->quantidade_arestas++;
 
@@ -260,6 +441,33 @@ int grafo_adicionar_aresta(
     return grafo_adicionar_aresta_com_peso(g, origem, destino, 1);
 }
 
+void grafo_liberar(Grafo *g) {
+    if (!g) return;
+
+    if (g->vertices) {
+        for (size_t i = 0; i < g->quantidade_vertices; ++i) {
+            Adjacente *atual = g->vertices[i].lista;
+
+            while (atual) {
+                Adjacente *proximo = atual->proximo;
+                free(atual);
+                atual = proximo;
+            }
+        }
+    }
+
+    free(g->vertices);
+    free(g->matriz);
+    free(g->matriz_pesos);
+
+    g->vertices = NULL;
+    g->quantidade_vertices = 0;
+    g->capacidade_vertices = 0;
+    g->quantidade_arestas = 0;
+    g->matriz = NULL;
+    g->matriz_pesos = NULL;
+}
+
 int grafo_definir_duracao(Grafo *g, const char *tarefa, int dias) {
     if (!g || !tarefa || dias < 0) return 0;
     if (!grafo_adicionar_vertice(g, tarefa)) return 0;
@@ -271,6 +479,10 @@ int grafo_definir_duracao(Grafo *g, const char *tarefa, int dias) {
 
 void grafo_imprimir_lista(const Grafo *g) {
     if (!g) return;
+        if (g->representacao == GRAFO_MATRIZ) {
+        printf("\nLista de adjacencia nao disponivel nesta representacao.\n");
+        return;
+    }
     printf("\nLista de adjacencia:\n");
     for (size_t i = 0; i < g->quantidade_vertices; ++i) {
         printf("  %s: ", g->vertices[i].rotulo);
@@ -288,6 +500,10 @@ void grafo_imprimir_lista(const Grafo *g) {
 
 void grafo_imprimir_matriz(const Grafo *g) {
     if (!g) return;
+        if (g->representacao == GRAFO_LISTA) {
+        printf("\nMatriz de adjacencia nao disponivel nesta representacao.\n");
+        return;
+    }
     printf("\nMatriz de adjacencia:\n    ");
     for (size_t i = 0; i < g->quantidade_vertices; ++i) printf("%-4s", g->vertices[i].rotulo);
     printf("\n");
@@ -302,6 +518,10 @@ void grafo_imprimir_matriz(const Grafo *g) {
 
 void grafo_imprimir_matriz_pesos(const Grafo *g) {
     if (!g) return;
+        if (g->representacao == GRAFO_LISTA) {
+        printf("\nMatriz de pesos nao disponivel nesta representacao.\n");
+        return;
+    }
 
     size_t n = g->quantidade_vertices;
 
@@ -355,12 +575,27 @@ int grafo_bfs(const Grafo *g, const char *inicio, size_t **ordem, size_t *tamanh
     while (ini < fim) {
         size_t u = fila[ini++];
         saida[qtd++] = u;
-        for (Adjacente *a = g->vertices[u].lista; a; a = a->proximo) {
+
+    if (g->representacao == GRAFO_MATRIZ) {
+        size_t n = g->quantidade_vertices;
+
+        for (size_t v = 0; v < n; ++v) {
+            if (g->matriz[u * n + v] && !visitado[v]) {
+                visitado[v] = 1;
+                fila[fim++] = v;
+            }
+        }
+    } else {
+        for (Adjacente *a = g->vertices[u].lista;
+            a;
+            a = a->proximo) {
             if (!visitado[a->destino]) {
                 visitado[a->destino] = 1;
                 fila[fim++] = a->destino;
+                }
             }
         }
+
     }
 
     free(visitado); free(fila);
@@ -371,9 +606,25 @@ int grafo_bfs(const Grafo *g, const char *inicio, size_t **ordem, size_t *tamanh
 static void dfs_rec(const Grafo *g, size_t u, int *visitado, size_t *saida, size_t *qtd) {
     visitado[u] = 1;
     saida[(*qtd)++] = u;
-    for (Adjacente *a = g->vertices[u].lista; a; a = a->proximo) {
-        if (!visitado[a->destino]) dfs_rec(g, a->destino, visitado, saida, qtd);
+
+if (g->representacao == GRAFO_MATRIZ) {
+    size_t n = g->quantidade_vertices;
+
+    for (size_t v = 0; v < n; ++v) {
+        if (g->matriz[u * n + v] && !visitado[v]) {
+            dfs_rec(g, v, visitado, saida, qtd);
+        }
     }
+} else {
+    for (Adjacente *a = g->vertices[u].lista;
+         a;
+         a = a->proximo) {
+        if (!visitado[a->destino]) {
+            dfs_rec(g, a->destino, visitado, saida, qtd);
+        }
+    }
+}
+
 }
 
 int grafo_dfs(const Grafo *g, const char *inicio, size_t **ordem, size_t *tamanho) {
@@ -403,19 +654,289 @@ int grafo_conexo_nao_direcionado(const Grafo *g) {
     return ok && tamanho == g->quantidade_vertices;
 }
 
-static int dfs_matriz(const Grafo *g, size_t u, int *visitado, int transposta) {
-    visitado[u] = 1;
-    for (size_t v = 0; v < g->quantidade_vertices; ++v) {
-        int existe = transposta
-            ? g->matriz[v * g->quantidade_vertices + u]
-            : g->matriz[u * g->quantidade_vertices + v];
-        if (existe && !visitado[v]) dfs_matriz(g, v, visitado, transposta);
+int grafo_dijkstra(
+    const Grafo *g,
+    const char *origem,
+    long long **distancias,
+    int **predecessores
+) {
+    if (!g || !origem || !distancias || !predecessores)
+        return 0;
+
+    *distancias = NULL;
+    *predecessores = NULL;
+
+    size_t n = g->quantidade_vertices;
+
+    if (n == 0 || n > (size_t)INT_MAX)
+        return 0;
+
+    int indice_origem = grafo_indice_vertice(g, origem);
+
+    if (indice_origem < 0)
+        return 0;
+
+       /* Verifica se todas as arestas possuem pesos não negativos. */
+    if (g->representacao == GRAFO_MATRIZ) {
+        for (size_t u = 0; u < n; ++u) {
+            for (size_t v = 0; v < n; ++v) {
+                size_t indice = u * n + v;
+
+                if (g->matriz[indice] &&
+                    g->matriz_pesos[indice] < 0) {
+                    return 0;
+                }
+            }
+        }
+    } else {
+        for (size_t u = 0; u < n; ++u) {
+            for (Adjacente *a = g->vertices[u].lista;
+                 a;
+                 a = a->proximo) {
+                if (a->peso < 0 || a->destino >= n)
+                    return 0;
+            }
+        }
     }
+
+    /* Verifica possíveis estouros nas alocações. */
+    if (n > SIZE_MAX / sizeof(long long) ||
+        n > SIZE_MAX / sizeof(int)) {
+        return 0;
+    }
+
+    long long *dist = (long long *)malloc(n * sizeof(long long));
+    int *pred = (int *)malloc(n * sizeof(int));
+
+    if (!dist || !pred) {
+        free(dist);
+        free(pred);
+        return 0;
+    }
+
+    /* Inicializa as distâncias e os predecessores. */
+    for (size_t i = 0; i < n; ++i) {
+        dist[i] = LLONG_MAX;
+        pred[i] = -1;
+    }
+
+    MinHeap heap;
+    min_heap_inicializar(&heap);
+
+    dist[indice_origem] = 0;
+
+    if (!min_heap_inserir(&heap, (size_t)indice_origem, 0)) {
+        min_heap_liberar(&heap);
+        free(dist);
+        free(pred);
+        return 0;
+    }
+
+    /* Executa o algoritmo de Dijkstra. */
+    while (heap.tamanho > 0) {
+        ElementoHeap atual;
+
+        if (!min_heap_remover(&heap, &atual)) {
+            min_heap_liberar(&heap);
+            free(dist);
+            free(pred);
+            return 0;
+        }
+
+        size_t u = atual.vertice;
+
+        /* Ignora entradas antigas do heap. */
+        if (atual.distancia != dist[u])
+            continue;
+
+               if (g->representacao == GRAFO_MATRIZ) {
+            for (size_t v = 0; v < n; ++v) {
+                size_t indice = u * n + v;
+
+                if (!g->matriz[indice])
+                    continue;
+
+                long long peso = g->matriz_pesos[indice];
+
+                if (dist[u] > LLONG_MAX - peso)
+                    continue;
+
+                long long nova_distancia = dist[u] + peso;
+
+                if (nova_distancia < dist[v]) {
+                    dist[v] = nova_distancia;
+                    pred[v] = (int)u;
+
+                    if (!min_heap_inserir(&heap, v, nova_distancia)) {
+                        min_heap_liberar(&heap);
+                        free(dist);
+                        free(pred);
+                        return 0;
+                    }
+                }
+            }
+        } else {
+            for (Adjacente *a = g->vertices[u].lista;
+                 a;
+                 a = a->proximo) {
+                size_t v = a->destino;
+                long long peso = a->peso;
+
+                if (dist[u] > LLONG_MAX - peso)
+                    continue;
+
+                long long nova_distancia = dist[u] + peso;
+
+                if (nova_distancia < dist[v]) {
+                    dist[v] = nova_distancia;
+                    pred[v] = (int)u;
+
+                    if (!min_heap_inserir(&heap, v, nova_distancia)) {
+                        min_heap_liberar(&heap);
+                        free(dist);
+                        free(pred);
+                        return 0;
+                    }
+                }
+            }
+        }
+    }
+
+    min_heap_liberar(&heap);
+
+    *distancias = dist;
+    *predecessores = pred;
+
+    return 1;
+}
+
+static int dfs_matriz(
+    const Grafo *g,
+    size_t u,
+    int *visitado,
+    int transposta
+) {
+    visitado[u] = 1;
+
+    size_t n = g->quantidade_vertices;
+
+    if (g->representacao == GRAFO_MATRIZ) {
+        for (size_t v = 0; v < n; ++v) {
+            int existe = transposta
+                ? g->matriz[v * n + u]
+                : g->matriz[u * n + v];
+
+            if (existe && !visitado[v]) {
+                dfs_matriz(g, v, visitado, transposta);
+            }
+        }
+    } else {
+        for (size_t v = 0; v < n; ++v) {
+            int existe = 0;
+
+            if (!transposta) {
+                for (Adjacente *a = g->vertices[u].lista;
+                     a;
+                     a = a->proximo) {
+                    if (a->destino == v) {
+                        existe = 1;
+                        break;
+                    }
+                }
+            } else {
+                for (Adjacente *a = g->vertices[v].lista;
+                     a;
+                     a = a->proximo) {
+                    if (a->destino == u) {
+                        existe = 1;
+                        break;
+                    }
+                }
+            }
+
+            if (existe && !visitado[v]) {
+                dfs_matriz(g, v, visitado, transposta);
+            }
+        }
+    }
+
     return 1;
 }
 
 static int todos_visitados(const int *visitado, size_t n) {
     for (size_t i = 0; i < n; ++i) if (!visitado[i]) return 0;
+    return 1;
+}
+
+int grafo_reconstruir_caminho(
+    const Grafo *g,
+    const int *predecessores,
+    const char *origem,
+    const char *destino,
+    size_t **caminho,
+    size_t *tamanho
+) {
+    if (!g || !predecessores || !origem || !destino ||
+        !caminho || !tamanho) {
+        return 0;
+    }
+
+    *caminho = NULL;
+    *tamanho = 0;
+
+    size_t n = g->quantidade_vertices;
+
+    if (n == 0 || n > SIZE_MAX / sizeof(size_t))
+        return 0;
+
+    int indice_origem = grafo_indice_vertice(g, origem);
+    int indice_destino = grafo_indice_vertice(g, destino);
+
+    if (indice_origem < 0 || indice_destino < 0)
+        return 0;
+
+    size_t *resultado = (size_t *)malloc(n * sizeof(size_t));
+
+    if (!resultado)
+        return 0;
+
+    size_t quantidade = 0;
+    size_t atual = (size_t)indice_destino;
+
+    /* Percorre os predecessores do destino até a origem. */
+    while (1) {
+        if (quantidade >= n) {
+            free(resultado);
+            return 0;
+        }
+
+        resultado[quantidade++] = atual;
+
+        if (atual == (size_t)indice_origem)
+            break;
+
+        int anterior = predecessores[atual];
+
+        /* Não existe caminho ou o predecessor é inválido. */
+        if (anterior < 0 || (size_t)anterior >= n) {
+            free(resultado);
+            return 0;
+        }
+
+        atual = (size_t)anterior;
+    }
+
+    /* Inverte o vetor para colocar origem antes do destino. */
+    for (size_t i = 0; i < quantidade / 2; ++i) {
+        size_t temporario = resultado[i];
+
+        resultado[i] = resultado[quantidade - 1 - i];
+        resultado[quantidade - 1 - i] = temporario;
+    }
+
+    *caminho = resultado;
+    *tamanho = quantidade;
+
     return 1;
 }
 
@@ -434,49 +955,135 @@ int digrafo_fortemente_conexo(const Grafo *g) {
     return ida && volta;
 }
 
-int grafo_ordenacao_topologica_kahn(const Grafo *g, size_t **ordem, size_t *tamanho) {
+int grafo_ordenacao_topologica_kahn(
+    const Grafo *g,
+    size_t **ordem,
+    size_t *tamanho
+) {
     if (!g || !ordem || !tamanho) return 0;
-    *ordem = NULL; *tamanho = 0;
+
+    *ordem = NULL;
+    *tamanho = 0;
+
     if (!g->direcionado) return 0;
 
-    int *grau = (int *)calloc(g->quantidade_vertices, sizeof(int));
-    size_t *fila = (size_t *)malloc(g->quantidade_vertices * sizeof(size_t));
-    size_t *saida = (size_t *)malloc(g->quantidade_vertices * sizeof(size_t));
-    if ((!grau && g->quantidade_vertices) || (!fila && g->quantidade_vertices) || (!saida && g->quantidade_vertices)) {
-        free(grau); free(fila); free(saida); return 0;
-    }
+    size_t n = g->quantidade_vertices;
 
-    for (size_t u = 0; u < g->quantidade_vertices; ++u)
-        for (Adjacente *a = g->vertices[u].lista; a; a = a->proximo) grau[a->destino]++;
+    int *grau = (int *)calloc(n, sizeof(int));
+    size_t *fila = (size_t *)malloc(n * sizeof(size_t));
+    size_t *saida = (size_t *)malloc(n * sizeof(size_t));
 
-    size_t ini = 0, fim = 0, qtd = 0;
-    for (size_t i = 0; i < g->quantidade_vertices; ++i) if (grau[i] == 0) fila[fim++] = i;
-
-    while (ini < fim) {
-        size_t u = fila[ini++];
-        saida[qtd++] = u;
-        for (Adjacente *a = g->vertices[u].lista; a; a = a->proximo) {
-            if (--grau[a->destino] == 0) fila[fim++] = a->destino;
-        }
-    }
-
-    free(grau); free(fila);
-    if (qtd != g->quantidade_vertices) {
+    if ((!grau && n) || (!fila && n) || (!saida && n)) {
+        free(grau);
+        free(fila);
         free(saida);
         return 0;
     }
-    *ordem = saida; *tamanho = qtd;
+
+    /* Calcula os graus de entrada. */
+    if (g->representacao == GRAFO_MATRIZ) {
+        for (size_t u = 0; u < n; ++u) {
+            for (size_t v = 0; v < n; ++v) {
+                if (g->matriz[u * n + v])
+                    grau[v]++;
+            }
+        }
+    } else {
+        for (size_t u = 0; u < n; ++u) {
+            for (Adjacente *a = g->vertices[u].lista;
+                 a;
+                 a = a->proximo) {
+                grau[a->destino]++;
+            }
+        }
+    }
+
+    size_t ini = 0;
+    size_t fim = 0;
+    size_t qtd = 0;
+
+    for (size_t i = 0; i < n; ++i) {
+        if (grau[i] == 0)
+            fila[fim++] = i;
+    }
+
+    /* Processa os vertices com grau de entrada zero. */
+    while (ini < fim) {
+        size_t u = fila[ini++];
+        saida[qtd++] = u;
+
+        if (g->representacao == GRAFO_MATRIZ) {
+            for (size_t v = 0; v < n; ++v) {
+                if (g->matriz[u * n + v]) {
+                    if (--grau[v] == 0)
+                        fila[fim++] = v;
+                }
+            }
+        } else {
+            for (Adjacente *a = g->vertices[u].lista;
+                 a;
+                 a = a->proximo) {
+                if (--grau[a->destino] == 0)
+                    fila[fim++] = a->destino;
+            }
+        }
+    }
+
+    free(grau);
+    free(fila);
+
+    if (qtd != n) {
+        free(saida);
+        return 0;
+    }
+
+    *ordem = saida;
+    *tamanho = qtd;
+
     return 1;
 }
 
-static int dfs_topo(const Grafo *g, size_t u, int *estado, size_t *saida, size_t *qtd) {
+static int dfs_topo(
+    const Grafo *g,
+    size_t u,
+    int *estado,
+    size_t *saida,
+    size_t *qtd
+) {
     estado[u] = 1;
-    for (Adjacente *a = g->vertices[u].lista; a; a = a->proximo) {
-        if (estado[a->destino] == 1) return 0;
-        if (estado[a->destino] == 0 && !dfs_topo(g, a->destino, estado, saida, qtd)) return 0;
+
+    size_t n = g->quantidade_vertices;
+
+    if (g->representacao == GRAFO_MATRIZ) {
+        for (size_t v = 0; v < n; ++v) {
+            if (!g->matriz[u * n + v])
+                continue;
+
+            if (estado[v] == 1)
+                return 0;
+
+            if (estado[v] == 0 &&
+                !dfs_topo(g, v, estado, saida, qtd))
+                return 0;
+        }
+    } else {
+        for (Adjacente *a = g->vertices[u].lista;
+             a;
+             a = a->proximo) {
+            size_t v = a->destino;
+
+            if (estado[v] == 1)
+                return 0;
+
+            if (estado[v] == 0 &&
+                !dfs_topo(g, v, estado, saida, qtd))
+                return 0;
+        }
     }
+
     estado[u] = 2;
     saida[(*qtd)++] = u;
+
     return 1;
 }
 
@@ -520,10 +1127,24 @@ int grafo_tempos_mais_cedo(
             maior_termino = termino_mais_cedo[u];
         }
 
-        for (Adjacente *a = g->vertices[u].lista; a; a = a->proximo) {
-            size_t v = a->destino;
-            if (termino_mais_cedo[u] > inicio_mais_cedo[v]) {
-                inicio_mais_cedo[v] = termino_mais_cedo[u];
+                if (g->representacao == GRAFO_MATRIZ) {
+            size_t n = g->quantidade_vertices;
+
+            for (size_t v = 0; v < n; ++v) {
+                if (g->matriz[u * n + v] &&
+                    termino_mais_cedo[u] > inicio_mais_cedo[v]) {
+                    inicio_mais_cedo[v] = termino_mais_cedo[u];
+                }
+            }
+        } else {
+            for (Adjacente *a = g->vertices[u].lista;
+                 a;
+                 a = a->proximo) {
+                size_t v = a->destino;
+
+                if (termino_mais_cedo[u] > inicio_mais_cedo[v]) {
+                    inicio_mais_cedo[v] = termino_mais_cedo[u];
+                }
             }
         }
     }
@@ -575,12 +1196,28 @@ int grafo_tempos_mais_tarde(
         int menor_inicio_sucessoras = duracao_projeto;
         int possui_sucessora = 0;
 
-        for (Adjacente *a = g->vertices[u].lista; a; a = a->proximo) {
-            size_t v = a->destino;
-            possui_sucessora = 1;
+               if (g->representacao == GRAFO_MATRIZ) {
+            size_t n = g->quantidade_vertices;
 
-            if (inicio_mais_tarde[v] < menor_inicio_sucessoras) {
-                menor_inicio_sucessoras = inicio_mais_tarde[v];
+            for (size_t v = 0; v < n; ++v) {
+                if (g->matriz[u * n + v]) {
+                    possui_sucessora = 1;
+
+                    if (inicio_mais_tarde[v] < menor_inicio_sucessoras) {
+                        menor_inicio_sucessoras = inicio_mais_tarde[v];
+                    }
+                }
+            }
+        } else {
+            for (Adjacente *a = g->vertices[u].lista;
+                 a;
+                 a = a->proximo) {
+                size_t v = a->destino;
+                possui_sucessora = 1;
+
+                if (inicio_mais_tarde[v] < menor_inicio_sucessoras) {
+                    menor_inicio_sucessoras = inicio_mais_tarde[v];
+                }
             }
         }
 
@@ -680,13 +1317,26 @@ static void reconstruir_caminhos_criticos(
 
     int possui_sucessora_critica = 0;
 
-    for (Adjacente *a = g->vertices[atual].lista;
-         a;
-         a = a->proximo) {
+        size_t n = g->quantidade_vertices;
 
-        size_t sucessora = a->destino;
+    for (size_t sucessora = 0; sucessora < n; ++sucessora) {
+        int adjacente = 0;
 
-        if (eh_critica[sucessora] &&
+        if (g->representacao == GRAFO_MATRIZ) {
+            adjacente = g->matriz[atual * n + sucessora];
+        } else {
+            for (Adjacente *a = g->vertices[atual].lista;
+                 a;
+                 a = a->proximo) {
+                if (a->destino == sucessora) {
+                    adjacente = 1;
+                    break;
+                }
+            }
+        }
+
+        if (adjacente &&
+            eh_critica[sucessora] &&
             inicio_mais_cedo[sucessora] == termino_mais_cedo[atual]) {
 
             possui_sucessora_critica = 1;
@@ -753,27 +1403,30 @@ int grafo_imprimir_caminhos_criticos(
 
         int possui_predecessora_critica = 0;
 
-for (size_t u = 0; u < n; ++u) {
-    for (Adjacente *a = g->vertices[u].lista;
-         a;
-         a = a->proximo) {
+        for (size_t u = 0; u < n; ++u) {
+            int adjacente = 0;
 
-        if (a->destino == i &&
-            eh_critica[u] &&
-            termino_mais_cedo[u] == inicio_mais_cedo[i]) {
+            if (g->representacao == GRAFO_MATRIZ) {
+                adjacente = g->matriz[u * n + i];
+            } else {
+                for (Adjacente *a = g->vertices[u].lista;
+                     a;
+                     a = a->proximo) {
+                    if (a->destino == i) {
+                        adjacente = 1;
+                        break;
+                    }
+                }
+            }
 
-            possui_predecessora_critica = 1;
-            break;
+            if (adjacente &&
+                eh_critica[u] &&
+                termino_mais_cedo[u] == inicio_mais_cedo[i]) {
+                possui_predecessora_critica = 1;
+                break;
+            }
         }
-    }
-
-    if (possui_predecessora_critica) {
-        break;
-    }
-}
-
-if (!possui_predecessora_critica &&
-    inicio_mais_cedo[i] == 0) {
+        if (!possui_predecessora_critica) {
             reconstruir_caminhos_criticos(
                 g,
                 i,
@@ -831,19 +1484,63 @@ int grafo_possui_ciclo(const Grafo *g) {
     return !ok;
 }
 
-static void tarjan_ap(const Grafo *g, size_t u, int *visitado, int *disc, int *low, int *pai, int *eh_ap, int *tempo) {
+static void tarjan_ap(
+    const Grafo *g,
+    size_t u,
+    int *visitado,
+    int *disc,
+    int *low,
+    int *pai,
+    int *eh_ap,
+    int *tempo
+) {
+    size_t n = g->quantidade_vertices;
+
     visitado[u] = 1;
     disc[u] = low[u] = ++(*tempo);
+
     int filhos = 0;
-    for (Adjacente *a = g->vertices[u].lista; a; a = a->proximo) {
-        size_t v = a->destino;
+
+    for (size_t v = 0; v < n; ++v) {
+        int adjacente = 0;
+
+        if (g->representacao == GRAFO_MATRIZ) {
+            adjacente = g->matriz[u * n + v];
+        } else {
+            for (Adjacente *a = g->vertices[u].lista;
+                 a;
+                 a = a->proximo) {
+                if (a->destino == v) {
+                    adjacente = 1;
+                    break;
+                }
+            }
+        }
+
+        if (!adjacente) {
+            continue;
+        }
+
         if (!visitado[v]) {
             pai[v] = (int)u;
             filhos++;
-            tarjan_ap(g, v, visitado, disc, low, pai, eh_ap, tempo);
-            if (low[v] < low[u]) low[u] = low[v];
-            if (pai[u] == -1 && filhos > 1) eh_ap[u] = 1;
-            if (pai[u] != -1 && low[v] >= disc[u]) eh_ap[u] = 1;
+
+            tarjan_ap(
+                g, v, visitado, disc, low,
+                pai, eh_ap, tempo
+            );
+
+            if (low[v] < low[u]) {
+                low[u] = low[v];
+            }
+
+            if (pai[u] == -1 && filhos > 1) {
+                eh_ap[u] = 1;
+            }
+
+            if (pai[u] != -1 && low[v] >= disc[u]) {
+                eh_ap[u] = 1;
+            }
         } else if ((int)v != pai[u] && disc[v] < low[u]) {
             low[u] = disc[v];
         }
@@ -869,18 +1566,56 @@ int grafo_vertices_articulacao(const Grafo *g, int **eh_articulacao) {
     return 1;
 }
 
-static void tarjan_bridge(const Grafo *g, size_t u, int *visitado, int *disc, int *low, int *pai, int *eh_ponte, int *tempo) {
+static void tarjan_bridge(
+    const Grafo *g,
+    size_t u,
+    int *visitado,
+    int *disc,
+    int *low,
+    int *pai,
+    int *eh_ponte,
+    int *tempo
+) {
+    size_t n = g->quantidade_vertices;
+
     visitado[u] = 1;
     disc[u] = low[u] = ++(*tempo);
-    for (Adjacente *a = g->vertices[u].lista; a; a = a->proximo) {
-        size_t v = a->destino;
+
+    for (size_t v = 0; v < n; ++v) {
+        int adjacente = 0;
+
+        if (g->representacao == GRAFO_MATRIZ) {
+            adjacente = g->matriz[u * n + v];
+        } else {
+            for (Adjacente *a = g->vertices[u].lista;
+                 a;
+                 a = a->proximo) {
+                if (a->destino == v) {
+                    adjacente = 1;
+                    break;
+                }
+            }
+        }
+
+        if (!adjacente) {
+            continue;
+        }
+
         if (!visitado[v]) {
             pai[v] = (int)u;
-            tarjan_bridge(g, v, visitado, disc, low, pai, eh_ponte, tempo);
-            if (low[v] < low[u]) low[u] = low[v];
+
+            tarjan_bridge(
+                g, v, visitado, disc, low,
+                pai, eh_ponte, tempo
+            );
+
+            if (low[v] < low[u]) {
+                low[u] = low[v];
+            }
+
             if (low[v] > disc[u]) {
-                eh_ponte[u * g->quantidade_vertices + v] = 1;
-                eh_ponte[v * g->quantidade_vertices + u] = 1;
+                eh_ponte[u * n + v] = 1;
+                eh_ponte[v * n + u] = 1;
             }
         } else if ((int)v != pai[u] && disc[v] < low[u]) {
             low[u] = disc[v];
@@ -922,7 +1657,11 @@ int grafo_verifica_formula_euler(const Grafo *g, long long *faces) {
     return *faces >= 1;
 }
 
-int grafo_coloracao_gulosa(const Grafo *g, int **cores, int *quantidade_cores) {
+int grafo_coloracao_gulosa(
+    const Grafo *g,
+    int **cores,
+    int *quantidade_cores
+) {
     if (!g || !cores || !quantidade_cores) return 0;
 
     *cores = NULL;
@@ -932,29 +1671,225 @@ int grafo_coloracao_gulosa(const Grafo *g, int **cores, int *quantidade_cores) {
 
     /* Rejeita grafos com laco. */
     for (size_t i = 0; i < n; ++i) {
-        if (g->matriz[i * n + i]) return 0;
+        int tem_laco = 0;
+
+        if (g->representacao == GRAFO_MATRIZ) {
+            tem_laco = g->matriz[i * n + i];
+        } else {
+            for (Adjacente *a = g->vertices[i].lista;
+                 a;
+                 a = a->proximo) {
+                if (a->destino == i) {
+                    tem_laco = 1;
+                    break;
+                }
+            }
+        }
+
+        if (tem_laco) return 0;
     }
 
     *cores = (int *)malloc(n * sizeof(int));
     if (!*cores && n) return 0;
-    for (size_t i = 0; i < n; ++i) (*cores)[i] = -1;
+
+    for (size_t i = 0; i < n; ++i)
+        (*cores)[i] = -1;
 
     int maior = -1;
+
     for (size_t u = 0; u < n; ++u) {
         int *usada = (int *)calloc(n + 1, sizeof(int));
-        if (!usada) { free(*cores); *cores = NULL; return 0; }
-        for (size_t v = 0; v < n; ++v) {
-            int adjacente = g->matriz[u * n + v] || g->matriz[v * n + u];
-            if (adjacente && (*cores)[v] >= 0) usada[(*cores)[v]] = 1;
+
+        if (!usada) {
+            free(*cores);
+            *cores = NULL;
+            return 0;
         }
+
+        if (g->representacao == GRAFO_MATRIZ) {
+            for (size_t v = 0; v < n; ++v) {
+                int adjacente =
+                    g->matriz[u * n + v] ||
+                    g->matriz[v * n + u];
+
+                if (adjacente && (*cores)[v] >= 0)
+                    usada[(*cores)[v]] = 1;
+            }
+        } else {
+            for (size_t v = 0; v < n; ++v) {
+                int adjacente = 0;
+
+                for (Adjacente *a = g->vertices[u].lista;
+                     a;
+                     a = a->proximo) {
+                    if (a->destino == v) {
+                        adjacente = 1;
+                        break;
+                    }
+                }
+
+                if (!adjacente) {
+                    for (Adjacente *a = g->vertices[v].lista;
+                         a;
+                         a = a->proximo) {
+                        if (a->destino == u) {
+                            adjacente = 1;
+                            break;
+                        }
+                    }
+                }
+
+                if (adjacente && (*cores)[v] >= 0)
+                    usada[(*cores)[v]] = 1;
+            }
+        }
+
         int cor = 0;
-        while (cor <= (int)n && usada[cor]) ++cor;
+
+        while (cor <= (int)n && usada[cor])
+            ++cor;
+
         (*cores)[u] = cor;
-        if (cor > maior) maior = cor;
+
+        if (cor > maior)
+            maior = cor;
+
         free(usada);
     }
+
     *quantidade_cores = maior + 1;
+
     return 1;
+}
+
+
+/* Verifica se uma cor pode ser atribuida ao vertice. */
+static int cor_valida(
+    const Grafo *g,
+    const int *cores,
+    size_t vertice,
+    int cor
+) {
+    size_t n = g->quantidade_vertices;
+
+    for (size_t v = 0; v < n; ++v) {
+        int adjacente;
+
+        if (g->representacao == GRAFO_MATRIZ) {
+            adjacente =
+                g->matriz[vertice * n + v] ||
+                g->matriz[v * n + vertice];
+        } else {
+            adjacente = 0;
+
+            for (Adjacente *a = g->vertices[vertice].lista;
+                 a;
+                 a = a->proximo) {
+                if (a->destino == v) {
+                    adjacente = 1;
+                    break;
+                }
+            }
+
+            if (!adjacente) {
+                for (Adjacente *a = g->vertices[v].lista;
+                     a;
+                     a = a->proximo) {
+                    if (a->destino == vertice) {
+                        adjacente = 1;
+                        break;
+                    }
+                }
+            }
+        }
+
+        if (adjacente && cores[v] == cor)
+            return 0;
+    }
+
+    return 1;
+}
+
+/* Backtracking com quebra de simetria de cores. */
+static int colorir_backtracking(
+    const Grafo *g,
+    int *cores,
+    size_t vertice,
+    int k
+) {
+    size_t n = g->quantidade_vertices;
+
+    if (vertice == n)
+        return 1;
+
+    /*
+     * So permite utilizar uma cor nova por vez.
+     * Isso evita testar permutacoes equivalentes.
+     */
+    int maior_cor = -1;
+
+    for (size_t i = 0; i < vertice; ++i) {
+        if (cores[i] > maior_cor)
+            maior_cor = cores[i];
+    }
+
+    int limite = maior_cor + 1;
+
+    if (limite >= k)
+        limite = k - 1;
+
+    for (int cor = 0; cor <= limite; ++cor) {
+        if (cor_valida(g, cores, vertice, cor)) {
+            cores[vertice] = cor;
+
+            if (colorir_backtracking(g, cores, vertice + 1, k))
+                return 1;
+
+            cores[vertice] = -1;
+        }
+    }
+
+    return 0;
+}
+
+/* Encontra o menor numero de cores por backtracking. */
+int grafo_coloracao_exata(
+    const Grafo *g,
+    int **cores,
+    int *quantidade_cores
+) {
+    if (!g || !cores || !quantidade_cores)
+        return 0;
+
+    *cores = NULL;
+    *quantidade_cores = 0;
+
+    size_t n = g->quantidade_vertices;
+
+    if (n == 0)
+        return 1;
+
+    int *resultado = malloc(n * sizeof(int));
+
+    if (!resultado)
+        return 0;
+
+    for (size_t i = 0; i < n; ++i)
+        resultado[i] = -1;
+
+    for (int k = 1; k <= (int)n; ++k) {
+        for (size_t i = 0; i < n; ++i)
+            resultado[i] = -1;
+
+        if (colorir_backtracking(g, resultado, 0, k)) {
+            *cores = resultado;
+            *quantidade_cores = k;
+            return 1;
+        }
+    }
+
+    free(resultado);
+    return 0;
 }
 
 int grafo_carregar_dataset(const char *caminho, Grafo *g) {
@@ -983,6 +1918,160 @@ int grafo_carregar_dataset(const char *caminho, Grafo *g) {
     return sucesso;
 }
 
+int grafo_carregar_dataset_ponderado(const char *caminho, Grafo *g) {
+    if (!caminho || !g) return 0;
+
+    FILE *arquivo = fopen(caminho, "r");
+    if (!arquivo) return 0;
+
+    Grafo temporario;
+
+    if (!grafo_inicializar(&temporario, 0)) {
+        fclose(arquivo);
+        return 0;
+    }
+
+    char linha[512];
+    int sucesso = 1;
+    int direcionamento_lido = 0;
+
+    while (fgets(linha, sizeof(linha), arquivo)) {
+        size_t tamanho = strlen(linha);
+
+        /* Rejeita linhas que ultrapassam o limite do buffer. */
+        if (tamanho == sizeof(linha) - 1 &&
+            linha[tamanho - 1] != '\n') {
+            sucesso = 0;
+            break;
+        }
+
+        /* Remove comentarios, inclusive no final da linha. */
+        char *comentario = strchr(linha, '#');
+        if (comentario) *comentario = '\0';
+
+        char *tokens[5];
+        int quantidade = 0;
+
+        char *token = strtok(linha, " \t\r\n");
+
+        while (token && quantidade < 5) {
+            tokens[quantidade++] = token;
+            token = strtok(NULL, " \t\r\n");
+        }
+
+        /* Ignora linhas vazias ou somente com comentarios. */
+        if (quantidade == 0) continue;
+
+        /* Qualquer registro precisa ter a direcao declarada antes. */
+        if (!direcionamento_lido) {
+            if (quantidade != 2 ||
+                strcmp(tokens[0], "DIRECIONADO") != 0) {
+                sucesso = 0;
+                break;
+            }
+
+            errno = 0;
+            char *fim;
+            long valor = strtol(tokens[1], &fim, 10);
+
+            if (errno == ERANGE || fim == tokens[1] ||
+                *fim != '\0' || (valor != 0 && valor != 1)) {
+                sucesso = 0;
+                break;
+            }
+
+            temporario.direcionado = (int)valor;
+            direcionamento_lido = 1;
+            continue;
+        }
+
+        if (strcmp(tokens[0], "DIRECIONADO") == 0) {
+            /* A direcao deve ser declarada somente uma vez. */
+            sucesso = 0;
+            break;
+        }
+
+        if (strcmp(tokens[0], "VERTICE") == 0) {
+            if (quantidade != 2 ||
+                strlen(tokens[1]) > ROTULO_MAX ||
+                grafo_indice_vertice(&temporario, tokens[1]) >= 0 ||
+                !grafo_adicionar_vertice(&temporario, tokens[1])) {
+                sucesso = 0;
+                break;
+            }
+        } else if (strcmp(tokens[0], "ARESTA") == 0) {
+            if (quantidade != 4) {
+                sucesso = 0;
+                break;
+            }
+
+            int u = grafo_indice_vertice(&temporario, tokens[1]);
+            int v = grafo_indice_vertice(&temporario, tokens[2]);
+
+            /* As extremidades precisam ter sido declaradas. */
+            if (u < 0 || v < 0) {
+                sucesso = 0;
+                break;
+            }
+
+            errno = 0;
+            char *fim;
+            long peso = strtol(tokens[3], &fim, 10);
+
+            if (errno == ERANGE || fim == tokens[3] ||
+                *fim != '\0' || peso < INT_MIN || peso > INT_MAX) {
+                sucesso = 0;
+                break;
+            }
+
+            size_t n = temporario.quantidade_vertices;
+            size_t uv = (size_t)u * n + (size_t)v;
+            size_t vu = (size_t)v * n + (size_t)u;
+
+            /* Não permite declarar a mesma aresta duas vezes. */
+            if (temporario.matriz[uv] ||
+                (!temporario.direcionado && temporario.matriz[vu])) {
+                sucesso = 0;
+                break;
+            }
+
+            if (!grafo_adicionar_aresta_com_peso(
+                    &temporario,
+                    tokens[1],
+                    tokens[2],
+                    (int)peso)) {
+                sucesso = 0;
+                break;
+            }
+        } else {
+            /* Tipo de registro desconhecido. */
+            sucesso = 0;
+            break;
+        }
+    }
+
+    if (ferror(arquivo)) sucesso = 0;
+
+    if (fclose(arquivo) != 0) sucesso = 0;
+
+    /* Um arquivo válido precisa declarar a direcao e vertices. */
+    if (!direcionamento_lido ||
+        temporario.quantidade_vertices == 0) {
+        sucesso = 0;
+    }
+
+    if (!sucesso) {
+        grafo_liberar(&temporario);
+        return 0;
+    }
+
+    /* Substitui o grafo original somente após validar tudo. */
+    grafo_liberar(g);
+    *g = temporario;
+
+    return 1;
+}
+
 void grafo_imprimir_ordem(const Grafo *g, const size_t *ordem, size_t tamanho) {
     if (!g || !ordem) return;
     for (size_t i = 0; i < tamanho; ++i) {
@@ -997,4 +2086,115 @@ void grafo_imprimir_cores(const Grafo *g, const int *cores) {
     for (size_t i = 0; i < g->quantidade_vertices; ++i) {
         printf("  %s -> cor %d\n", g->vertices[i].rotulo, cores[i] + 1);
     }
+}
+
+int grafo_carregar_dataset_arestas(const char *caminho, Grafo *g) {
+    if (!caminho || !g ||
+        g->direcionado ||
+        g->quantidade_vertices != 0 ||
+        g->quantidade_arestas != 0) {
+        return 0;
+    }
+
+    FILE *arquivo = fopen(caminho, "r");
+    if (!arquivo) {
+        return 0;
+    }
+
+    size_t origem, destino;
+    size_t maior_id = 0;
+    int resultado;
+    int encontrou_aresta = 0;
+
+    while ((resultado = fscanf(arquivo, "%zu %zu",
+                               &origem, &destino)) == 2) {
+        if (origem > maior_id) maior_id = origem;
+        if (destino > maior_id) maior_id = destino;
+        encontrou_aresta = 1;
+    }
+
+    if (resultado != EOF || !encontrou_aresta ||
+        maior_id == (size_t)-1) {
+        fclose(arquivo);
+        return 0;
+    }
+
+    if (fseek(arquivo, 0, SEEK_SET) != 0) {
+        fclose(arquivo);
+        return 0;
+    }
+
+    size_t quantidade = maior_id + 1;
+
+    for (size_t i = 0; i < quantidade; i++) {
+        char rotulo[ROTULO_MAX + 1];
+        snprintf(rotulo, sizeof(rotulo), "%zu", i);
+
+        if (!grafo_adicionar_vertice(g, rotulo)) {
+            fclose(arquivo);
+            return 0;
+        }
+    }
+
+    while ((resultado = fscanf(arquivo, "%zu %zu",
+                               &origem, &destino)) == 2) {
+        char rotulo_origem[ROTULO_MAX + 1];
+        char rotulo_destino[ROTULO_MAX + 1];
+
+        snprintf(rotulo_origem, sizeof(rotulo_origem),
+                 "%zu", origem);
+        snprintf(rotulo_destino, sizeof(rotulo_destino),
+                 "%zu", destino);
+
+        if (!grafo_adicionar_aresta_com_peso(
+                g, rotulo_origem, rotulo_destino, 1)) {
+            fclose(arquivo);
+            return 0;
+        }
+    }
+
+    fclose(arquivo);
+    return resultado == EOF;
+}
+
+size_t grafo_estimar_memoria(const Grafo *g) {
+    if (!g) {
+        return 0;
+    }
+
+    size_t memoria = sizeof(Grafo);
+
+    memoria += g->capacidade_vertices * sizeof(Vertice);
+
+    if (g->representacao != GRAFO_MATRIZ) {
+        for (size_t i = 0; i < g->quantidade_vertices; i++) {
+            Adjacente *atual = g->vertices[i].lista;
+
+            while (atual) {
+                memoria += sizeof(Adjacente);
+                atual = atual->proximo;
+            }
+        }
+    }
+
+    if (g->representacao != GRAFO_LISTA &&
+        g->matriz && g->matriz_pesos) {
+
+        if (g->quantidade_vertices > 0 &&
+            g->quantidade_vertices >
+            (size_t)-1 / g->quantidade_vertices) {
+            return 0;
+        }
+
+        size_t posicoes =
+            g->quantidade_vertices * g->quantidade_vertices;
+
+        if (posicoes > (size_t)-1 / (2 * sizeof(int))) {
+            return 0;
+        }
+
+        memoria += 2 * posicoes * sizeof(int);
+    }
+
+    return memoria;
 }

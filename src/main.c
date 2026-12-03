@@ -3,6 +3,8 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <time.h>
+#include <limits.h>
+#include <string.h>
 
 static double milissegundos(clock_t inicio, clock_t fim) {
     return 1000.0 * (double)(fim - inicio) / (double)CLOCKS_PER_SEC;
@@ -38,9 +40,38 @@ static void imprimir_pontes(const Grafo *g, const int *pontes) {
     if (!encontrou) printf("  nenhuma\n");
 }
 
-int main(void) {
+static GrafoRepresentacao escolher_representacao(void) {
+    char entrada[32];
+
+    while (1) {
+        printf("\nEscolha a representacao do grafo:\n");
+        printf("1 - Lista de adjacencia\n");
+        printf("2 - Matriz de adjacencia\n");
+        printf("Opcao: ");
+
+        if (!fgets(entrada, sizeof(entrada), stdin)) {
+            return GRAFO_AMBAS;
+        }
+
+        entrada[strcspn(entrada, "\r\n")] = '\0';
+
+        if (strcmp(entrada, "1") == 0) {
+            return GRAFO_LISTA;
+        }
+
+        if (strcmp(entrada, "2") == 0) {
+            return GRAFO_MATRIZ;
+        }
+
+        printf("Opcao invalida. Tente novamente.\n");
+    }
+}
+
+static int executar_pert_cpm(GrafoRepresentacao representacao) {
     Grafo projeto;
-    if (!grafo_inicializar(&projeto, 1)) {
+    if (!grafo_inicializar_com_representacao(
+        &projeto, 1, representacao
+    )) {
         fprintf(stderr, "Erro ao inicializar o grafo.\n");
         return 1;
     }
@@ -228,23 +259,53 @@ int main(void) {
 
     /* Para articulacao, pontes, Euler e coloracao, usamos o grafo subjacente
        nao direcionado das dependencias do projeto. */
-    Grafo estrutura;
-    if (!grafo_inicializar(&estrutura, 0)) {
+       Grafo estrutura;
+
+    if (!grafo_inicializar_com_representacao(
+            &estrutura, 0, representacao
+        )) {
         grafo_liberar(&projeto);
         return 1;
     }
+
     for (size_t i = 0; i < projeto.quantidade_vertices; ++i) {
-        grafo_adicionar_vertice(&estrutura, projeto.vertices[i].rotulo);
-        grafo_definir_duracao(&estrutura, projeto.vertices[i].rotulo, projeto.vertices[i].duracao);
+        grafo_adicionar_vertice(
+            &estrutura, projeto.vertices[i].rotulo
+        );
+
+        grafo_definir_duracao(
+            &estrutura,
+            projeto.vertices[i].rotulo,
+            projeto.vertices[i].duracao
+        );
     }
-    for (size_t u = 0; u < projeto.quantidade_vertices; ++u) {
-        for (Adjacente *a = projeto.vertices[u].lista; a; a = a->proximo) {
-            grafo_adicionar_aresta_com_peso(
-                &estrutura,
-                projeto.vertices[u].rotulo,
-                projeto.vertices[a->destino].rotulo,
-                a->peso
-            );
+
+    if (representacao == GRAFO_LISTA) {
+        for (size_t u = 0; u < projeto.quantidade_vertices; ++u) {
+            for (Adjacente *a = projeto.vertices[u].lista;
+                 a;
+                 a = a->proximo) {
+
+                grafo_adicionar_aresta_com_peso(
+                    &estrutura,
+                    projeto.vertices[u].rotulo,
+                    projeto.vertices[a->destino].rotulo,
+                    a->peso
+                );
+            }
+        }
+    } else {
+        for (size_t u = 0; u < projeto.quantidade_vertices; ++u) {
+            for (size_t v = 0; v < projeto.quantidade_vertices; ++v) {
+               if (projeto.matriz[u * projeto.quantidade_vertices + v]) {
+                    grafo_adicionar_aresta_com_peso(
+                        &estrutura,
+                        projeto.vertices[u].rotulo,
+                        projeto.vertices[v].rotulo,
+                        projeto.matriz_pesos[u * projeto.quantidade_vertices + v]
+                    );
+                }
+            }
         }
     }
 
@@ -282,9 +343,133 @@ int main(void) {
         free(cores);
     }
 
-    printf("\nObservacao: a implementacao da Fase II esta em andamento.\n");
+    printf("\nAnalise PERT/CPM e funcionalidades da Fase II executadas.\n");
 
     grafo_liberar(&estrutura);
     grafo_liberar(&projeto);
+    return 0;
+}
+
+static void executar_dijkstra(GrafoRepresentacao representacao) {
+    Grafo g;
+
+    if (!grafo_inicializar_com_representacao(
+        &g, 1, representacao
+    )) {
+        printf("Erro ao inicializar o grafo.\n");
+        return;
+    }
+
+    if (!grafo_carregar_dataset_ponderado("data/grafo_ponderado.txt", &g)) {
+        printf("Erro ao carregar o grafo ponderado.\n");
+        grafo_liberar(&g);
+        return;
+    }
+
+    char origem[ROTULO_MAX + 2];
+
+    printf("\nDigite o vertice de origem: ");
+
+    if (!fgets(origem, sizeof(origem), stdin)) {
+        printf("Erro ao ler o vertice de origem.\n");
+        grafo_liberar(&g);
+        return;
+    }
+
+    origem[strcspn(origem, "\r\n")] = '\0';
+
+    long long *distancias = NULL;
+    int *predecessores = NULL;
+
+    if (!grafo_dijkstra(&g, origem, &distancias, &predecessores)) {
+        printf("Nao foi possivel executar Dijkstra. "
+               "Verifique o vertice de origem e os pesos das arestas.\n");
+        grafo_liberar(&g);
+        return;
+    }
+
+    printf("\n--- Resultado do algoritmo de Dijkstra ---\n");
+    printf("Origem: %s\n", origem);
+
+    for (size_t i = 0; i < g.quantidade_vertices; ++i) {
+        printf("\nVertice: %s\n", g.vertices[i].rotulo);
+
+        if (distancias[i] == LLONG_MAX) {
+            printf("Distancia: inalcançavel\n");
+            continue;
+        }
+
+        printf("Distancia minima: %lld\n", distancias[i]);
+
+        size_t *caminho = NULL;
+        size_t tamanho = 0;
+
+        if (grafo_reconstruir_caminho(
+                &g,
+                predecessores,
+                origem,
+                g.vertices[i].rotulo,
+                &caminho,
+                &tamanho)) {
+
+            printf("Caminho: ");
+
+            for (size_t j = 0; j < tamanho; ++j) {
+                printf("%s", g.vertices[caminho[j]].rotulo);
+
+                if (j + 1 < tamanho)
+                    printf(" -> ");
+            }
+
+            printf("\n");
+            free(caminho);
+        } else {
+            printf("Nao foi possivel reconstruir o caminho.\n");
+        }
+    }
+
+    free(distancias);
+    free(predecessores);
+    grafo_liberar(&g);
+}
+
+int main(void) {
+    char entrada[32];
+
+    while (1) {
+        printf("\n====================================\n");
+        printf("       SISTEMA DE ANALISE DE GRAFOS\n");
+        printf("====================================\n");
+        printf("1 - Analise PERT/CPM\n");
+        printf("2 - Algoritmo de Dijkstra\n");
+        printf("3 - Sair\n");
+        printf("------------------------------------\n");
+        printf("Escolha uma opcao: ");
+        if (!fgets(entrada, sizeof(entrada), stdin)) {
+        printf("\nEncerrando o programa.\n");
+        break;
+    }
+
+entrada[strcspn(entrada, "\r\n")] = '\0';
+
+              entrada[strcspn(entrada, "\r\n")] = '\0';
+
+        if (strcmp(entrada, "1") == 0) {
+            GrafoRepresentacao representacao = escolher_representacao();
+            executar_pert_cpm(representacao);
+
+        } else if (strcmp(entrada, "2") == 0) {
+            GrafoRepresentacao representacao = escolher_representacao();
+            executar_dijkstra(representacao);
+
+        } else if (strcmp(entrada, "3") == 0) {
+            printf("\nEncerrando o programa.\n");
+            break;
+
+        } else {
+            printf("\nOpcao invalida. Tente novamente.\n");
+        }
+    }
+
     return 0;
 }
