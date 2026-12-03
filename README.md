@@ -1,133 +1,243 @@
-# Fase I — Gestão de Projetos Industriais (PERT/CPM)
+# Projeto de Teoria dos Grafos — PERT/CPM
 
-Projeto de Teoria dos Grafos aplicado ao planejamento de projetos industriais.
+Projeto acadêmico desenvolvido em C11 para aplicar algoritmos e estruturas de dados de Teoria dos Grafos ao planejamento de projetos industriais e à análise experimental de grafos.
 
-## 1. Cenário
+**Instituição:** Centro Universitário IESB — Brasília, DF, Brasil.
 
-O projeto é modelado como um **Grafo Direcionado Acíclico (DAG)**:
+**Integrantes:**
+- Natã Rodrigues Barbosa
+- Daniel Delgado Trindade dos Santos
+- João Pedro de Souza Rezende
 
-- cada vértice representa uma tarefa;
-- cada aresta `u -> v` representa uma dependência;
-- `u` precisa terminar antes de `v` começar.
+## 1. Objetivos
 
-Na Fase I, o foco é a representação e a análise estrutural do grafo.
+O projeto utiliza grafos para representar dependências entre atividades e estudar diferentes problemas computacionais.
 
-## 2. O que foi implementado nesta versão
+No modelo PERT/CPM:
+- Cada vértice representa uma atividade.
+- Cada atividade possui uma duração.
+- Cada aresta direcionada `u -> v` representa uma dependência.
+- A atividade `v` só pode começar após a conclusão de `u`.
 
-- Lista de adjacência implementada manualmente em C;
-- Matriz de adjacência implementada manualmente em C;
-- BFS;
-- DFS;
-- conectividade de grafos não direcionados;
-- conectividade forte de dígrafos;
-- detecção de ciclos;
-- ordenação topológica por Kahn;
-- ordenação topológica por DFS;
-- vértices de articulação (Tarjan, para grafo não direcionado);
-- pontes (Tarjan, para grafo não direcionado);
-- verificação das condições baseadas na Fórmula de Euler;
-- coloração gulosa;
-- leitura de dataset textual;
-- testes automatizados;
-- medição de tempo de execução dos algoritmos demonstrados no programa principal.
+Além do planejamento de projetos, o sistema permite analisar conectividade, caminhos, coloração e desempenho de diferentes representações de grafos.
 
-> **Importante sobre Euler:** a Fórmula de Euler e as desigualdades derivadas são condições necessárias em determinados casos, mas não constituem, sozinhas, um algoritmo completo de reconhecimento de planaridade. O relatório registra essa limitação para evitar uma conclusão incorreta.
+## 2. Funcionalidades implementadas
 
-## 3. Linguagem
+### Representação e estruturas
+- Lista de adjacência implementada manualmente em C.
+- Matriz de adjacência implementada manualmente em C.
+- Suporte a grafos direcionados e não direcionados.
+- Suporte a arestas ponderadas.
 
-A implementação dos algoritmos core está em **C11**, sem bibliotecas prontas de grafos.
+### Algoritmos de grafos
+- Busca em largura (BFS).
+- Busca em profundidade (DFS).
+- Conectividade de grafos não direcionados.
+- Conectividade forte de dígrafos.
+- Detecção de ciclos.
+- Ordenação topológica pelo algoritmo de Kahn.
+- Ordenação topológica por DFS.
+- Vértices de articulação pelo algoritmo de Tarjan.
+- Pontes pelo algoritmo de Tarjan.
+- Algoritmo de Dijkstra para caminhos mínimos.
+- Coloração gulosa.
+- Coloração exata por backtracking.
 
-## 4. Estrutura
+### Planejamento PERT/CPM
+- Cálculo dos tempos mais cedo e mais tarde.
+- Cálculo dos inícios e términos das atividades.
+- Cálculo das folgas.
+- Identificação das atividades críticas.
+- Identificação do caminho crítico.
+- Cálculo da duração total do projeto.
 
-```text
-include/
-  grafo.h
-src/
-  grafo.c
-  main.c
-tests/
-  test_grafo.c
-data/
-  projeto_exemplo.txt
-diagramas/
-  dag_projeto.dot
-  dag_projeto.svg
-  dag_projeto.png
-docs/
-  Relatorio_Fase_I.md
-  PLANO_GITHUB_FASE_I.md
-results/
-  program_output.txt
-```
+### Análise estrutural
+- Verificação de propriedades relacionadas à Fórmula de Euler.
+- Análise de pontes e vértices de articulação.
+- Análise de ciclos e conectividade.
 
-## 5. Compilar no VS Code / terminal
+**Observação sobre planaridade:** a Fórmula de Euler e as desigualdades derivadas são condições necessárias em determinados casos, mas não constituem, isoladamente, um algoritmo completo de reconhecimento de planaridade.
 
-### GCC — Windows, Linux ou macOS
+## 3. Linguagem e tecnologias
 
-Na raiz do projeto:
+- Linguagem C11.
+- Compilador GCC.
+- Git e GitHub para controle de versão.
+- Testes automatizados em C.
 
-```bash
-gcc -std=c11 -Wall -Wextra -Wpedantic -O2 src/main.c src/grafo.c -Iinclude -o programa
-```
+Os algoritmos de grafos são implementados manualmente, sem utilização de bibliotecas prontas de grafos.
 
-Windows:
+## 4. Estrutura do projeto
 
 ```text
-programa.exe
+Projeto-PI/
+├── data/
+│   ├── projeto_exemplo.txt
+│   ├── grafo_ponderado.txt
+│   ├── facebook_combined.txt
+│   └── README_DATASET.md
+├── diagramas/
+├── docs/
+├── include/
+│   └── grafo.h
+├── results/
+├── src/
+│   ├── grafo.c
+│   └── main.c
+├── tests/
+│   ├── test_grafo.c
+│   ├── test_coloracao.c
+│   └── test_dataset_facebook.c
+├── resultados_rf03.csv
+├── resultados_coloracao.csv
+├── Makefile
+├── build.bat
+└── README.md
 ```
 
-Linux/macOS/Git Bash:
+## 5. Compilação e execução
+
+É necessário ter o GCC instalado e disponível no terminal.
+
+### Programa principal
+
+Na pasta raiz do projeto:
 
 ```bash
-./programa
+gcc -std=c11 -Wall -Wextra -Wpedantic -O2 -Iinclude src/main.c src/grafo.c -o programa.exe
 ```
 
-### Compilar os testes
+Executar no PowerShell:
+
+```powershell
+.\programa.exe
+```
+
+### Testes principais
+
+Compilar:
 
 ```bash
-gcc -std=c11 -Wall -Wextra -Wpedantic -O2 tests/test_grafo.c src/grafo.c -Iinclude -o testes
+gcc -std=c11 -Wall -Wextra -Wpedantic -O2 -Iinclude tests/test_grafo.c src/grafo.c -o testes.exe
 ```
 
 Executar:
 
+```powershell
+.\testes.exe
+```
+
+### Testes de coloração
+
+Compilar:
+
 ```bash
-./testes
+gcc -std=c11 -Wall -Wextra -Wpedantic -O2 -Iinclude tests/test_coloracao.c src/grafo.c -o coloracao.exe
 ```
 
-No Windows:
+Executar:
 
-```text
-testes.exe
+```powershell
+.\coloracao.exe
 ```
 
-Saída esperada:
+O teste compara a coloração gulosa e a coloração exata em diferentes tipos de grafos e representações.
 
-```text
-Todos os testes da Fase I passaram.
+### Experimentos com o dataset Facebook
+
+Compilar:
+
+```bash
+gcc -std=c11 -Wall -Wextra -Wpedantic -O2 -Iinclude tests/test_dataset_facebook.c src/grafo.c -o teste_facebook.exe
 ```
 
-## 6. Dataset
+Executar:
 
-O arquivo `data/projeto_exemplo.txt` é um **dataset demonstrativo** com 10 tarefas. Ele é usado para validar a implementação da Fase I.
-
-Formato:
-
-```text
-TAREFA A 2
-TAREFA B 4
-ARESTA A B
+```powershell
+.\teste_facebook.exe
 ```
 
-O requisito do trabalho que exige dataset real com pelo menos 1.000 vértices ainda precisa ser atendido com uma base real adequada ao domínio. **Não foi utilizado um dataset sintético de 1.000 vértices para fingir que esse requisito foi cumprido.**
+Os experimentos geram resultados em `resultados_rf03.csv`.
 
-## 7. Fase II
+## 6. Datasets utilizados
 
-Ainda não fazem parte desta entrega:
+### Projeto demonstrativo
 
-- Caminho Crítico / Longest Path em DAG;
-- PERT/CPM;
-- aplicação da coloração à alocação de recursos;
-- experimentos completos de escala `N=100`, `500`, `1000`, etc.;
-- comparação experimental aprofundada de tempo e memória.
+Arquivo: `data/projeto_exemplo.txt`
 
-Esses itens devem ser desenvolvidos na Fase II ou na etapa experimental definida pelo professor.
+Contém 10 atividades e 12 dependências, utilizado para validar o modelo PERT/CPM.
+
+Resultados conhecidos:
+- Duração total: 22 dias.
+- Caminho crítico: A-B-D-F-H-I-J.
+
+### Dataset real — Facebook
+
+Arquivo: `data/facebook_combined.txt`
+
+Base pública disponibilizada pelo Stanford Network Analysis Project (SNAP), referente à rede social Facebook.
+
+- 4.039 vértices.
+- 88.234 arestas.
+
+Fonte: https://snap.stanford.edu/data/ego-Facebook.html
+
+Foram realizados experimentos com diferentes tamanhos de grafos, incluindo 100, 500, 1.000 e 4.039 vértices, para comparar as representações por lista e matriz de adjacência.
+
+Os grafos menores são subgrafos induzidos pelos primeiros identificadores do dataset.
+
+## 7. Resultados experimentais
+
+### Comparação de representações
+
+Foram avaliados:
+- Consumo estimado de memória das estruturas.
+- Tempo de execução de BFS.
+- Tempo de execução de DFS.
+- Tempo de execução de Dijkstra.
+
+No dataset completo, com 4.039 vértices e 88.234 arestas, uma das execuções registradas apresentou:
+
+| Métrica | Lista de adjacência | Matriz de adjacência |
+|---|---:|---:|
+| Memória estimada | 4,35 MiB | 124,77 MiB |
+| BFS | 2.081,797 µs | 9.394,809 µs |
+| DFS | 2.090,364 µs | 10.687,150 µs |
+| Dijkstra | 12.506,193 µs | 82.424,025 µs |
+
+Os valores são resultados de uma execução experimental e podem variar conforme o ambiente. A memória apresentada corresponde à estimativa das estruturas do grafo, não ao consumo total do processo.
+
+Resultados completos: `resultados_rf03.csv`.
+
+### Comparação de coloração
+
+Foram comparados dois métodos:
+- Algoritmo guloso.
+- Algoritmo exato por backtracking.
+
+Os testes contemplam grafos caminho, ciclo, completo, bipartido e coroa, utilizando lista e matriz de adjacência.
+
+No grafo coroa, o algoritmo guloso utilizou 3 cores, enquanto o algoritmo exato encontrou uma solução com 2 cores.
+
+Resultados completos: `resultados_coloracao.csv`.
+
+## 8. Testes e validação
+
+O projeto possui testes automatizados para verificar:
+- Criação e liberação de grafos.
+- Inserção de vértices e arestas.
+- Representações por lista e matriz.
+- Algoritmos de busca e caminhos mínimos.
+- Arestas ponderadas.
+- Cálculo PERT/CPM.
+- Caminhos críticos e folgas.
+- Coloração gulosa e exata.
+- Casos especiais e entradas inválidas.
+
+Os testes principais e os experimentos específicos foram compilados e executados durante o desenvolvimento.
+
+## 9. Considerações finais
+
+O projeto reúne estruturas de representação de grafos, algoritmos clássicos, planejamento PERT/CPM e experimentos de desempenho.
+
+Os resultados permitem observar diferenças entre lista e matriz de adjacência e comparar abordagens gulosa e exata para o problema de coloração de grafos.
