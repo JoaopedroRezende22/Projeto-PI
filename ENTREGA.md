@@ -1,37 +1,41 @@
-# Entrega — Fase I
+# Entrega — Fases I e II
 
-## Objetivo desta versão
+## Tema
 
-Esta versão reorganiza a implementação anterior e corrige a principal divergência em relação ao enunciado: os algoritmos core foram migrados de C++ para **C11**.
+Gestão de Projetos Industriais (PERT/CPM): o cronograma de uma linha de montagem é modelado como um grafo direcionado acíclico (DAG), em que vértices são tarefas e arestas são dependências.
 
-## Requisitos da aula atendidos
+## Fase I — Topologia e conectividade
 
 - [x] Representação por lista de adjacência
 - [x] Representação por matriz de adjacência
-- [x] BFS
-- [x] DFS
-- [x] Conectividade de grafo não direcionado
-- [x] Conectividade forte de dígrafo
-- [x] Vértices de articulação
-- [x] Pontes
+- [x] BFS e DFS
+- [x] Conectividade de grafo não direcionado e conectividade forte de dígrafo
+- [x] Vértices de articulação e pontes (Tarjan)
 - [x] Verificação das condições baseadas na Fórmula de Euler
-- [x] Coloração gulosa
+- [x] Detecção de ciclos
+- [x] Ordenação topológica por Kahn e por DFS
 - [x] Testes automatizados
-- [x] Projeto principal modelado como DAG
-- [x] Ordenação topológica por Kahn
-- [x] Ordenação topológica por DFS
 
-## Requisitos que continuam pendentes
+## Fase II — Otimização e complexidade
 
-- [ ] Dataset real com pelo menos 1.000 vértices
-- [ ] Experimentos de estresse com vários tamanhos de entrada
-- [ ] Comparação experimental completa de memória entre lista e matriz
-- [ ] Artigo científico final de 4 a 6 páginas no padrão SBC
+- [x] Tempo de cada tarefa modelado como peso
+- [x] PERT/CPM: tempos mais cedo e mais tarde, folgas e caminhos críticos (longest path em DAG)
+- [x] Duração total do projeto: 22 dias; caminho crítico A → B → D → F → H → I → J
+- [x] Dijkstra com min-heap para caminhos mínimos em grafos ponderados
+- [x] Coloração gulosa e coloração exata por backtracking
+- [x] Testes automatizados das funcionalidades da Fase II
 
-## Por que o dataset de exemplo não é apresentado como dataset real?
+## Experimentos
 
-O arquivo incluído contém apenas 10 tarefas e foi mantido como cenário controlado para validar os algoritmos. Isso é útil para testes funcionais, mas não satisfaz o requisito de base real com pelo menos 1.000 vértices.
+- [x] Dataset real com pelo menos 1.000 vértices: Facebook Combined (SNAP), 4.039 vértices e 88.234 arestas
+- [x] Experimentos com 100, 500, 1.000 e 4.039 vértices (`resultados_rf03.csv`)
+- [x] Comparação de tempo e memória entre lista e matriz
+- [x] Comparação entre coloração gulosa e exata (`resultados_coloracao.csv`)
 
-## Fase II
+## Artigo
 
-As Issues antigas relacionadas a Caminho Crítico, PERT/CPM e aplicação da coloração podem ser mantidas no GitHub, mas devem ser tratadas como trabalho posterior.
+- [x] Artigo científico de 6 páginas no padrão SBC: `docs/Artigo_SBC_PERT_CPM.pdf`
+
+## Pendências
+
+Nenhuma pendência obrigatória. Como trabalho futuro, o artigo propõe construir o grafo de conflitos a partir da sobreposição temporal das atividades, para uma alocação de equipes compatível com o cronograma.
