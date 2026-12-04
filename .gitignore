@@ -1,9 +1,15 @@
-programa
-programa.exe
-testes
-testes.exe
+# Executaveis
+*.exe
 *.o
 *.obj
 *.out
+
+# Arquivos CSV: ignorar por padrao
 *.csv
+
+# Resultados experimentais que devem ser versionados
+!resultados_rf03.csv
+!resultados_coloracao.csv
+
+# Ambiente de desenvolvimento
 .vscode/
