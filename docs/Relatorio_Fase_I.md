@@ -1,18 +1,18 @@
-# Relatório — Fase I: Gestão de Projetos Industriais (PERT/CPM)
+# Relatório Técnico — Gestão de Projetos Industriais e Análise de Grafos (Fases I e II)
 
 ## 1. Introdução
 
-O estudo de caso escolhido é **Gestão de Projetos Industriais (PERT/CPM)**. O problema é modelado como um Grafo Direcionado Acíclico (DAG), no qual os vértices representam tarefas e as arestas representam dependências entre tarefas.
+Este projeto aplica conceitos de Teoria dos Grafos ao planejamento de projetos industriais e à análise computacional de redes.
 
-Se existe uma aresta `u -> v`, a tarefa `u` deve ser concluída antes do início de `v`.
+A primeira parte utiliza um Grafo Direcionado Acíclico (DAG) para representar tarefas e suas dependências. A segunda parte implementa o planejamento PERT/CPM, algoritmos de otimização e experimentos para comparar representações de grafos e estratégias de coloração.
 
-A Fase I concentra-se na representação e nas propriedades estruturais do grafo.
+O sistema foi desenvolvido em linguagem C, com implementação própria das estruturas e dos algoritmos, utilizando lista e matriz de adjacência.
 
-## 2. Modelagem
+## 2. Modelagem do projeto industrial
 
-Foi utilizado um cenário demonstrativo com dez tarefas, identificadas de A a J.
+O cenário demonstrativo contém dez tarefas, identificadas de A a J.
 
-Dependências:
+### 2.1 Dependências
 
 ```text
 A -> B
@@ -29,120 +29,240 @@ H -> I
 I -> J
 ```
 
-O grafo é acíclico. Portanto, é possível obter uma ordenação topológica que respeite todas as dependências.
+As arestas representam relações de precedência: uma tarefa deve ser concluída antes do início de sua sucessora.
 
-As durações foram armazenadas em dias para preparar a Fase II:
+O grafo possui dez vértices e doze arestas e é acíclico.
+
+### 2.2 Duração das tarefas
 
 ```text
 A=2, B=4, C=3, D=5, E=4,
 F=3, G=2, H=2, I=4, J=2
 ```
 
-## 3. Representação por lista de adjacência
+As durações são expressas em dias.
 
-A lista de adjacência foi implementada manualmente com estruturas encadeadas em C. Cada vértice possui uma lista dos seus sucessores.
+## 3. Representações computacionais
 
-Essa representação é adequada quando o número de arestas é relativamente pequeno em comparação ao número máximo possível de arestas, pois armazena principalmente as relações que realmente existem.
+Foram implementadas duas representações.
 
-## 4. Representação por matriz de adjacência
+### 3.1 Lista de adjacência
 
-A matriz é uma estrutura `V x V`. A posição `(u,v)` vale 1 quando existe a aresta `u -> v` e 0 caso contrário.
+Cada vértice possui uma lista encadeada de vértices adjacentes. A estrutura armazena as relações existentes e é adequada para grafos esparsos.
 
-A matriz facilita consultas diretas de existência de aresta, porém utiliza memória proporcional a `V²`.
+### 3.2 Matriz de adjacência
 
-## 5. BFS e DFS
+Utiliza uma estrutura bidimensional de dimensão V × V. A posição correspondente a dois vértices indica a existência de uma aresta.
 
-A **BFS** foi implementada com fila. Ela parte de um vértice inicial e visita os vértices por níveis.
+A consulta de existência de aresta é direta, mas o consumo de memória cresce quadraticamente com a quantidade de vértices.
 
-A **DFS** foi implementada recursivamente. Ela explora um ramo antes de retornar e continuar os demais.
+## 4. Algoritmos de busca e propriedades estruturais
 
-No programa principal, ambas são executadas a partir da tarefa A.
+Foram implementados:
 
-## 6. Conectividade
+- Busca em largura (BFS), utilizando fila.
+- Busca em profundidade (DFS), utilizando recursão.
+- Verificação de conectividade em grafos não direcionados.
+- Verificação de conectividade forte em dígrafos.
+- Ordenação topológica pelos algoritmos de Kahn e DFS.
+- Identificação de vértices de articulação e pontes pela técnica de Tarjan.
+- Verificação de condições relacionadas à Fórmula de Euler.
+- Coloração gulosa de grafos.
 
-Para grafos não direcionados, a conectividade é verificada por BFS: se todos os vértices forem alcançados a partir de um vértice inicial, o grafo é conexo.
+A análise de articulações, pontes, Euler e coloração considera o grafo subjacente não direcionado das dependências quando aplicada ao cenário PERT/CPM.
 
-Para dígrafos, foi implementada a verificação de **conectividade forte**. O procedimento executa uma busca no grafo original e outra considerando as arestas invertidas. Essa condição garante que todos os vértices sejam alcançáveis nos dois sentidos a partir de um vértice de referência.
+A verificação baseada em Euler não constitui um algoritmo completo de reconhecimento de planaridade.
 
-O DAG do estudo de caso não é fortemente conexo, o que é esperado para um cronograma com dependências de precedência.
+## 5. Planejamento PERT/CPM
 
-## 7. Ordenação topológica
+A Fase II utiliza as durações e dependências das tarefas para calcular o cronograma do projeto.
 
-Foram implementadas duas estratégias:
+### 5.1 Tempos mais cedo
 
-### 7.1 Kahn
+O cálculo determina o início e o término mais cedo de cada tarefa, respeitando as dependências entre predecessoras e sucessoras.
 
-Calcula o grau de entrada dos vértices. Os vértices com grau de entrada zero são processados primeiro. A remoção de uma dependência pode liberar a próxima tarefa.
+### 5.2 Tempos mais tarde
 
-### 7.2 DFS
+O cálculo determina os limites mais tarde para início e término das tarefas sem aumentar a duração total do projeto.
 
-Utiliza três estados: não visitado, em processamento e finalizado. Uma aresta para um vértice em processamento indica ciclo.
+### 5.3 Folgas
 
-As duas estratégias produzem uma sequência válida quando o grafo é acíclico. A sequência não precisa ser única, pois tarefas independentes podem aparecer em ordens diferentes.
+A folga representa o tempo pelo qual uma tarefa pode ser atrasada sem comprometer a duração total do projeto.
 
-## 8. Vértices de articulação e pontes
+Tarefas com folga zero são identificadas como críticas.
 
-Essas propriedades foram implementadas para grafos não direcionados usando a técnica de Tarjan.
+### 5.4 Caminho crítico
 
-- Um **vértice de articulação** é um vértice cuja remoção pode aumentar o número de componentes conexos.
-- Uma **ponte** é uma aresta cuja remoção pode aumentar o número de componentes conexos.
+O caminho crítico é formado pelas tarefas críticas conectadas pelas relações de precedência. Seu comprimento determina a duração mínima do projeto conforme as durações adotadas.
 
-Como o caso de negócio é um DAG direcionado, a análise é feita sobre o **grafo subjacente não direcionado** das dependências quando essas propriedades são solicitadas.
-
-## 9. Fórmula de Euler
-
-Para um grafo planar conexo, a Fórmula de Euler é:
-
-```text
-V - E + F = 2
-```
-
-portanto:
+Para o cenário demonstrativo, o caminho crítico identificado é:
 
 ```text
-F = E - V + 2
+A -> B -> D -> F -> H -> I -> J
 ```
 
-A implementação verifica essa relação e, para grafos simples com `V >= 3`, também considera a condição necessária `E <= 3V - 6`.
+A duração total calculada é de **22 dias**.
 
-É importante destacar que essas verificações **não constituem, isoladamente, um algoritmo completo de planaridade**. O programa, portanto, apresenta o resultado como verificação de condições baseadas em Euler, e não como prova definitiva de que um grafo é planar.
+## 6. Coloração de grafos
 
-## 10. Coloração gulosa
+Foram implementadas duas estratégias de coloração.
 
-A coloração gulosa percorre os vértices em uma ordem fixa e atribui a menor cor que não esteja sendo usada por um vizinho já colorido.
+### 6.1 Algoritmo guloso
 
-No contexto do projeto, a ideia pode posteriormente ser utilizada na Fase II para representar equipes ou recursos. Nesta Fase I, o objetivo é demonstrar a implementação do algoritmo de coloração.
+Percorre os vértices em ordem fixa e atribui a menor cor disponível que não esteja sendo utilizada por um vizinho já colorido.
 
-## 11. Testes
+É uma estratégia heurística: produz uma coloração válida, mas não garante o menor número possível de cores.
 
-Foram criados testes automatizados para:
+### 6.2 Algoritmo exato
 
-1. BFS;
-2. DFS;
-3. ordenação topológica por Kahn;
-4. ordenação topológica por DFS;
-5. detecção de ciclos;
-6. conectividade forte de um ciclo direcionado;
-7. conectividade de grafo não direcionado;
-8. vértice de articulação;
-9. pontes;
-10. condição baseada na Fórmula de Euler;
-11. coloração gulosa.
+Utiliza backtracking para testar atribuições de cores e encontrar o menor número necessário. A implementação utiliza quebra de simetria para evitar testar permutações equivalentes de cores.
 
-A execução local produz:
+O algoritmo garante uma solução ótima quando termina com sucesso, mas possui complexidade exponencial no pior caso.
 
-```text
-Todos os testes da Fase I passaram.
-```
+### 6.3 Comparação experimental
 
-## 12. Resultados demonstrativos
+Foram avaliados grafos sintéticos dos seguintes tipos:
 
-Para o cenário de dez tarefas, o programa apresenta as duas representações, executa BFS e DFS, verifica a existência de ciclos, calcula ordenações topológicas, analisa o grafo subjacente não direcionado e executa a coloração gulosa.
+- Caminho;
+- Ciclo;
+- Completo;
+- Bipartido;
+- Coroa.
 
-Também são registrados tempos de execução em milissegundos para os algoritmos demonstrados. Esses tempos servem como saída funcional inicial; a análise experimental de crescimento assintótico deve utilizar datasets maiores e vários tamanhos de entrada.
+As instâncias foram executadas com lista e matriz de adjacência, utilizando os algoritmos guloso e exato.
 
-## 13. Limitações e próximos passos
+Foram medidos o número de cores, o tempo médio de execução e a memória estimada.
 
-O dataset incluído é apenas um cenário demonstrativo com 10 vértices. Ele não é apresentado como atendimento ao requisito de dataset real com pelo menos 1.000 vértices.
+Um resultado relevante ocorreu no grafo coroa com seis vértices: o algoritmo guloso utilizou três cores, enquanto o algoritmo exato encontrou uma solução com duas cores.
 
-Como próximos passos estão a seleção e integração de uma base real adequada ao domínio, os testes de estresse com diferentes valores de `V`, a comparação de memória entre matriz e lista e o desenvolvimento da Fase II: Caminho Crítico, PERT/CPM e aplicação da coloração à alocação de recursos.
+Esse resultado demonstra que a heurística gulosa não garante uma coloração ótima.
+
+## 7. Dataset real: Facebook Combined
+
+Para avaliar o comportamento dos algoritmos em uma rede real, foi utilizado o dataset Facebook Combined, disponibilizado pelo Stanford Network Analysis Project (SNAP).
+
+Fonte: https://snap.stanford.edu/data/ego-Facebook.html
+
+Características da base:
+
+- 4.039 vértices;
+- 88.234 arestas;
+- Rede não direcionada;
+- Vértices representam usuários;
+- Arestas representam relações de amizade.
+
+O dataset original foi utilizado para gerar instâncias menores com 100, 500 e 1.000 vértices.
+
+Essas instâncias foram construídas considerando os identificadores de vértices de 0 até V−1 e mantendo somente as arestas cujas duas extremidades pertencem ao intervalo selecionado. Portanto, são subgrafos por prefixo de identificadores, e não amostras aleatórias.
+
+## 8. Metodologia dos experimentos
+
+Foram comparadas as representações por lista e matriz de adjacência.
+
+### 8.1 Algoritmos avaliados
+
+- BFS;
+- DFS;
+- Dijkstra.
+
+O algoritmo de Dijkstra utiliza um min-heap binário e rejeita arestas com pesos negativos.
+
+### 8.2 Medição de desempenho
+
+Os tempos foram medidos com `QueryPerformanceCounter`, utilizando a média de 100 execuções para cada combinação de tamanho, representação e algoritmo.
+
+Os resultados foram convertidos para microssegundos.
+
+A memória foi estimada pela função `grafo_estimar_memoria()`. Essa medida representa a estimativa da estrutura do grafo, não o consumo total de RAM do processo.
+
+Os resultados foram exportados para `resultados_rf03.csv`.
+
+### 8.3 Experimentos de coloração
+
+Os experimentos de coloração utilizaram 1.000 repetições para cada configuração, registrando tempo médio, quantidade de cores e memória estimada.
+
+Os resultados foram exportados para `resultados_coloracao.csv`.
+
+## 9. Análise de complexidade
+
+Considerando V como a quantidade de vértices e E como a quantidade de arestas:
+
+| Algoritmo | Lista de adjacência | Matriz de adjacência |
+|---|---|---|
+| BFS | O(V + E) | O(V²) |
+| DFS | O(V + E) | O(V²) |
+| Dijkstra com min-heap | O((V + E) log E) | O(V² + E log E) |
+
+O custo do Dijkstra considera que o heap pode armazenar entradas repetidas, pois a implementação não utiliza a operação decrease-key.
+
+A coloração gulosa possui custo dependente da representação e da implementação das buscas de adjacência. O algoritmo exato utiliza backtracking e apresenta crescimento exponencial no pior caso.
+
+## 10. Resultados experimentais: Facebook Combined
+
+Para a instância completa, com 4.039 vértices e 88.234 arestas, foram obtidos os seguintes resultados:
+
+| Métrica | Lista | Matriz |
+|---|---:|---:|
+| Memória estimada | 4,352 MiB | 124,775 MiB |
+| BFS | 1.537,149 µs | 9.642,834 µs |
+| DFS | 1.549,498 µs | 10.812,866 µs |
+| Dijkstra | 9.884,374 µs | 80.936,317 µs |
+
+A lista de adjacência utilizou aproximadamente 28,7 vezes menos memória que a matriz.
+
+Também apresentou menor tempo médio nos três algoritmos avaliados.
+
+Os resultados evidenciam a vantagem da lista de adjacência para a rede esparsa utilizada no experimento.
+
+Essa conclusão está relacionada às características do dataset e à implementação avaliada, não significando que a lista seja superior em qualquer tipo de grafo ou operação.
+
+## 11. Testes e validação
+
+Foram desenvolvidos testes automatizados para validar as operações e os algoritmos implementados.
+
+Entre os testes estão:
+
+- Busca em largura e profundidade;
+- Ordenação topológica;
+- Detecção de ciclos;
+- Conectividade;
+- Articulações e pontes;
+- Condições baseadas na Fórmula de Euler;
+- Cálculos PERT/CPM;
+- Coloração gulosa e exata;
+- Algoritmos de caminhos mínimos;
+- Carregamento de datasets.
+
+Os programas de testes e experimentos são compilados pelo script `build.bat`.
+
+Na execução validada durante o desenvolvimento, todos os testes automatizados passaram.
+
+## 12. Limitações e considerações
+
+Os experimentos foram executados em um ambiente específico, de modo que os tempos medidos podem variar conforme hardware, sistema operacional, compilador e condições de execução.
+
+Os subconjuntos do Facebook Combined foram gerados por prefixo de identificadores, não por amostragem aleatória.
+
+A memória registrada é uma estimativa das estruturas de dados utilizadas pelo grafo, não uma medição do consumo total do processo.
+
+A coloração exata é adequada às instâncias pequenas avaliadas, mas o crescimento exponencial limita sua aplicação a grafos maiores.
+
+A verificação baseada na Fórmula de Euler não comprova isoladamente a planaridade de um grafo.
+
+## 13. Conclusão
+
+O projeto implementou estruturas e algoritmos fundamentais de Teoria dos Grafos e aplicou esses conceitos ao planejamento de projetos industriais e à análise de redes.
+
+Na aplicação PERT/CPM, foram calculados os tempos mais cedo e mais tarde, as folgas e o caminho crítico, permitindo determinar a duração do projeto demonstrativo.
+
+Nos experimentos com o Facebook Combined, a lista de adjacência apresentou vantagens de memória e desempenho para a rede esparsa analisada.
+
+Na coloração, a comparação entre os métodos guloso e exato demonstrou a diferença entre uma solução heurística e uma solução ótima.
+
+Os resultados mostram a importância de selecionar estruturas de dados e algoritmos considerando as características do problema, o tamanho da entrada e o compromisso entre desempenho e qualidade da solução.
+
+## 14. Referências
+
+STANFORD NETWORK ANALYSIS PROJECT (SNAP). **Social Circles: Facebook**. Disponível em: https://snap.stanford.edu/data/ego-Facebook.html. Acesso em: 03 dez. 2026.
+
+CORMEN, Thomas H. et al. **Introduction to Algorithms**. 3. ed. MIT Press, 2009.

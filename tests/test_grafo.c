@@ -660,6 +660,37 @@ static void testar_redimensionamento_pesos(void) {
     printf("Teste de redimensionamento com pesos aprovado.\n");
 }
 
+static void testar_carregamento_dataset_arestas(void) {
+    const char *arquivo = "data/teste_dataset_arestas.txt";
+    FILE *f = fopen(arquivo, "w");
+    assert(f != NULL);
+
+    fprintf(f, "0 1\n");
+    fprintf(f, "1 2\n");
+    fprintf(f, "2 3\n");
+    assert(fclose(f) == 0);
+
+    Grafo g;
+    assert(grafo_inicializar_com_representacao(
+        &g, 0, GRAFO_LISTA));
+
+    assert(grafo_carregar_dataset_arestas(arquivo, &g));
+
+    assert(g.quantidade_vertices == 4);
+    assert(g.quantidade_arestas == 3);
+    assert(g.direcionado == 0);
+
+    assert(grafo_indice_vertice(&g, "0") >= 0);
+    assert(grafo_indice_vertice(&g, "1") >= 0);
+    assert(grafo_indice_vertice(&g, "2") >= 0);
+    assert(grafo_indice_vertice(&g, "3") >= 0);
+
+    grafo_liberar(&g);
+    remove(arquivo);
+
+    printf("Teste de carregamento de dataset de arestas aprovado.\n");
+}
+
 static void testar_carregamento_ponderado_direcionado(void) {
     const char *arquivo = "data/teste_ponderado.txt";
     FILE *f = fopen(arquivo, "w");
@@ -1305,17 +1336,20 @@ static void testar_representacoes_exclusivas(void) {
     assert(digrafo_fortemente_conexo(&digrafo_lista));
     assert(digrafo_fortemente_conexo(&digrafo_matriz));
 
-    grafo_liberar(&digrafo_lista);
-    grafo_liberar(&digrafo_matriz);
-
-    grafo_liberar(&lista_nao_direcionada);
-    grafo_liberar(&matriz_nao_direcionada);
-    free(cores_lista);
-        /* Testa conectividade em lista e matriz. */
+    /* Testa conectividade antes de liberar os grafos. */
     assert(grafo_conexo_nao_direcionado(&lista_nao_direcionada));
     assert(grafo_conexo_nao_direcionado(&matriz_nao_direcionada));
 
+    /* Libera os grafos direcionados. */
+    grafo_liberar(&digrafo_lista);
     grafo_liberar(&digrafo_matriz);
+
+    /* Libera os grafos nao direcionados. */
+    grafo_liberar(&lista_nao_direcionada);
+    grafo_liberar(&matriz_nao_direcionada);
+
+    /* Libera os resultados dos algoritmos. */
+    free(cores_lista);
     free(cores_matriz);
     free(folgas_lista);
     free(folgas_matriz);
@@ -1331,6 +1365,7 @@ static void testar_representacoes_exclusivas(void) {
     free(dist_matriz);
     free(pred_lista);
     free(pred_matriz);
+
     grafo_liberar(&lista);
     grafo_liberar(&matriz);
 }
@@ -1364,6 +1399,7 @@ int main(void) {
     testar_dijkstra_origem_inexistente();
     testar_reconstrucao_caminhos();
     testar_representacoes_exclusivas();
+    testar_carregamento_dataset_arestas();
     printf("Todos os testes passaram.\n");
     return 0;
 }

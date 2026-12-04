@@ -2088,6 +2088,46 @@ void grafo_imprimir_cores(const Grafo *g, const int *cores) {
     }
 }
 
+static int ler_id_dataset(FILE *arquivo, size_t *id) {
+   char token[65];
+    if (!arquivo || !id) {
+        return -1;
+    }
+
+    int resultado = fscanf(arquivo, "%64s", token);
+
+    if (resultado == EOF) {
+        return ferror(arquivo) ? -1 : 0;
+    }
+
+    if (resultado != 1) {
+        return -1;
+    }
+
+    if (strlen(token) > 63) {
+    return -1;
+}
+
+    /* Identificadores devem conter somente digitos. */
+    for (size_t i = 0; token[i] != '\0'; ++i) {
+        if (token[i] < '0' || token[i] > '9') {
+            return -1;
+        }
+    }
+
+    errno = 0;
+    char *fim;
+    unsigned long long valor = strtoull(token, &fim, 10);
+
+    if (errno == ERANGE || *fim != '\0' ||
+        valor > SIZE_MAX) {
+        return -1;
+    }
+
+    *id = (size_t)valor;
+    return 1;
+}
+
 int grafo_carregar_dataset_arestas(const char *caminho, Grafo *g) {
     if (!caminho || !g ||
         g->direcionado ||
@@ -2103,18 +2143,36 @@ int grafo_carregar_dataset_arestas(const char *caminho, Grafo *g) {
 
     size_t origem, destino;
     size_t maior_id = 0;
-    int resultado;
     int encontrou_aresta = 0;
 
-    while ((resultado = fscanf(arquivo, "%zu %zu",
-                               &origem, &destino)) == 2) {
+    while (1) {
+        int leitura_origem = ler_id_dataset(arquivo, &origem);
+
+        if (leitura_origem == 0) {
+            break;
+        }
+
+        if (leitura_origem < 0) {
+            fclose(arquivo);
+            return 0;
+        }
+
+        int leitura_destino = ler_id_dataset(arquivo, &destino);
+
+        if (leitura_destino != 1) {
+            fclose(arquivo);
+            return 0;
+        }
+
         if (origem > maior_id) maior_id = origem;
         if (destino > maior_id) maior_id = destino;
+
         encontrou_aresta = 1;
     }
 
-    if (resultado != EOF || !encontrou_aresta ||
-        maior_id == (size_t)-1) {
+    if (!encontrou_aresta ||
+        maior_id == SIZE_MAX ||
+        maior_id >= (size_t)1000000) {
         fclose(arquivo);
         return 0;
     }
@@ -2124,20 +2182,48 @@ int grafo_carregar_dataset_arestas(const char *caminho, Grafo *g) {
         return 0;
     }
 
+    Grafo temporario;
+
+    if (!grafo_inicializar_com_representacao(
+            &temporario, 0, g->representacao)) {
+        fclose(arquivo);
+        return 0;
+    }
+
     size_t quantidade = maior_id + 1;
+
+    if (g->representacao != GRAFO_LISTA &&
+        quantidade > 4096) {
+        grafo_liberar(&temporario);
+        fclose(arquivo);
+        return 0;
+}
 
     for (size_t i = 0; i < quantidade; i++) {
         char rotulo[ROTULO_MAX + 1];
         snprintf(rotulo, sizeof(rotulo), "%zu", i);
 
-        if (!grafo_adicionar_vertice(g, rotulo)) {
+        if (!grafo_adicionar_vertice(&temporario, rotulo)) {
+            grafo_liberar(&temporario);
             fclose(arquivo);
             return 0;
         }
     }
 
-    while ((resultado = fscanf(arquivo, "%zu %zu",
-                               &origem, &destino)) == 2) {
+    while (1) {
+        int leitura_origem = ler_id_dataset(arquivo, &origem);
+
+        if (leitura_origem == 0) {
+            break;
+        }
+
+        if (leitura_origem < 0 ||
+            ler_id_dataset(arquivo, &destino) != 1) {
+            grafo_liberar(&temporario);
+            fclose(arquivo);
+            return 0;
+        }
+
         char rotulo_origem[ROTULO_MAX + 1];
         char rotulo_destino[ROTULO_MAX + 1];
 
@@ -2147,14 +2233,22 @@ int grafo_carregar_dataset_arestas(const char *caminho, Grafo *g) {
                  "%zu", destino);
 
         if (!grafo_adicionar_aresta_com_peso(
-                g, rotulo_origem, rotulo_destino, 1)) {
+                &temporario, rotulo_origem, rotulo_destino, 1)) {
+            grafo_liberar(&temporario);
             fclose(arquivo);
             return 0;
         }
     }
 
-    fclose(arquivo);
-    return resultado == EOF;
+    if (fclose(arquivo) != 0) {
+        grafo_liberar(&temporario);
+        return 0;
+    }
+
+    grafo_liberar(g);
+    *g = temporario;
+
+    return 1;
 }
 
 size_t grafo_estimar_memoria(const Grafo *g) {
