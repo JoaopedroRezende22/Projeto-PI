@@ -79,6 +79,11 @@ Makefile
 build.bat
 .gitignore
 README.md
+ENTREGA.md
+
+docs/
+  Artigo_SBC_PERT_CPM.pdf
+  Artigo_SBC_PERT_CPM.docx
 ```
 
 ## 5. Compilação e execução
@@ -173,13 +178,15 @@ A lista de adjacência apresentou consumo de memória aproximadamente 28,7 vezes
 
 ### Comparação de tempo de execução
 
-Resultados médios registrados nos experimentos anteriores:
+Tempos médios de 100 execuções no dataset completo (4.039 vértices), registrados em `resultados_rf03.csv`:
 
-| Algoritmo | Lista de adjacência (µs) | Matriz de adjacência (µs) |
+| Algoritmo | Lista de adjacência (ms) | Matriz de adjacência (ms) |
 |---|---:|---:|
-| BFS | 2.081,797 | 9.394,809 |
-| DFS | 2.090,364 | 10.687,150 |
-| Dijkstra | 12.506,193 | 82.424,025 |
+| BFS | 1,537 | 9,643 |
+| DFS | 1,549 | 10,813 |
+| Dijkstra | 9,884 | 80,936 |
+
+O CSV também traz os resultados para 100, 500 e 1.000 vértices.
 
 Os tempos podem variar conforme o ambiente de execução e as condições do sistema.
 
@@ -200,7 +207,7 @@ Os resultados dos experimentos estão registrados nos arquivos `resultados_rf03.
 
 ## 8. Cenário PERT/CPM
 
-O projeto demonstrativo da Fase I possui:
+O projeto demonstrativo possui:
 
 - 10 atividades.
 - 12 dependências.
@@ -219,7 +226,17 @@ O projeto possui três conjuntos de testes:
 
 Os testes gerais foram executados com sucesso. Os experimentos de coloração e do dataset também foram executados, com seus resultados registrados em arquivos CSV.
 
-## 10. Conclusão
+## 10. Artigo científico
+
+O artigo no padrão SBC (6 páginas), com metodologia, modelagem e discussão dos resultados, está em [`docs/Artigo_SBC_PERT_CPM.pdf`](docs/Artigo_SBC_PERT_CPM.pdf) (versão editável em `docs/Artigo_SBC_PERT_CPM.docx`).
+
+## 11. Organização do desenvolvimento
+
+- Uma branch `feature/*` por funcionalidade, integrada à `develop` por pull request.
+- Issues ligadas aos pull requests que as resolvem.
+- Quadro Kanban no GitHub Projects acompanhando o andamento das tarefas.
+
+## 12. Conclusão
 
 O projeto contempla a implementação de estruturas e algoritmos fundamentais de Teoria dos Grafos, além de sua aplicação ao planejamento de projetos industriais por meio do PERT/CPM.
 
